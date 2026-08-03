@@ -5,8 +5,8 @@ import { trace } from '@opentelemetry/api';
  * Structured logger for the backend.
  *
  * Each log call emits an OpenTelemetry log record (exported over OTLP when
- * telemetry is enabled) AND prints to the console so local dev and tests keep
- * their existing output. The OTel log record automatically carries the active
+ * telemetry is enabled) AND prints to the console outside of tests, so local dev
+ * keeps its existing output. The OTel log record automatically carries the active
  * trace and span IDs when called within a request handler, enabling pivot from
  * trace to correlated log lines in the managed backend.
  *
@@ -47,7 +47,11 @@ function emit(level: Level, message: string, attrs?: LogAttrs): void {
     attributes: { ...traceCtx, ...attrs },
   });
 
-  // Console output so the log is visible in dev and test regardless of telemetry.
+  // Console output so the log is visible in dev regardless of telemetry. Tests
+  // exercise 4xx/5xx paths on purpose, so their expected warnings would drown
+  // the reporter output — the OTel record above is still emitted either way.
+  if (process.env.NODE_ENV === 'test') return;
+
   const entry: Record<string, unknown> = { level, message, ...traceCtx, ...attrs };
   const consoleFn =
     level === 'error' ? console.error : level === 'warn' ? console.warn : console.log;
