@@ -27,7 +27,7 @@ test.describe('Rewards', () => {
     await expect(page.getByRole('button', { name: 'Add reward to Running' })).toHaveCount(0);
 
     await page.goto('/');
-    await expect(page.getByText('New trainers · 0 of 120 EUR')).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'New trainers' })).toHaveAttribute('aria-valuetext', '0 of 120 EUR');
   });
 
   test('a Negative Habit cannot carry a Reward', async ({ page }) => {
@@ -36,6 +36,39 @@ test.describe('Rewards', () => {
 
     await expect(page.getByRole('button', { name: 'Add reward to Reading' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add reward to Fast food consuming' })).toHaveCount(0);
+  });
+
+  test.describe('Editing from Home', () => {
+    const HOME_EDITOR = 'Home Reward Editor';
+
+    test.beforeAll(async ({ browser }) => {
+      const page = await browser.newPage();
+      page.setViewportSize(MOBILE_VIEWPORT);
+      await createUser(page, HOME_EDITOR);
+      await page.close();
+    });
+
+    test('a Reward can be edited from its line on Home', async ({ page }) => {
+      await switchToUser(page, HOME_EDITOR);
+      await page.goto('/settings');
+
+      await page.getByRole('button', { name: 'Add reward to Running' }).click();
+      await page.getByLabel('Name', { exact: true }).fill('Trail shoes');
+      await page.getByLabel('Price').fill('140');
+      await page.getByLabel('Per day').fill('3');
+      await page.getByRole('button', { name: 'Create reward' }).click();
+      await expect(page.getByRole('button', { name: 'Edit reward for Running' })).toBeVisible();
+
+      await page.goto('/');
+      await expect(page.getByRole('progressbar', { name: 'Trail shoes' })).toHaveAttribute('aria-valuetext', '0 of 140 EUR');
+
+      await page.getByRole('button', { name: 'Edit reward Trail shoes' }).click();
+      await page.getByLabel('Name', { exact: true }).fill('Trail running shoes');
+      await page.getByLabel('Price').fill('160');
+      await page.getByRole('button', { name: 'Save reward' }).click();
+
+      await expect(page.getByRole('progressbar', { name: 'Trail running shoes' })).toHaveAttribute('aria-valuetext', '0 of 160 EUR');
+    });
   });
 
   test.describe('Pot', () => {
@@ -86,7 +119,7 @@ test.describe('Rewards', () => {
       }
 
       await page.goto('/');
-      await expect(page.getByText('Marathon shoes · 15 of 120 EUR')).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Marathon shoes' })).toHaveAttribute('aria-valuetext', '15 of 120 EUR');
       await expect(page.getByText(/settle on Monday/i)).toBeVisible();
     });
   });
@@ -284,7 +317,7 @@ test.describe('Rewards', () => {
       });
 
       await page.goto('/');
-      await expect(page.getByText(/Offline reward · 0 of 90 EUR/)).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Offline reward' })).toHaveAttribute('aria-valuetext', '0 of 90 EUR');
       await expect(page.getByText('Includes changes not synced yet')).toHaveCount(0);
 
       await page.context().setOffline(true);
@@ -302,7 +335,7 @@ test.describe('Rewards', () => {
       await page.context().setOffline(false);
       await expect(page.getByRole('status')).not.toBeVisible({ timeout: 10_000 });
       await expect(page.getByText('Includes changes not synced yet')).toHaveCount(0);
-      await expect(page.getByText(/Offline reward · 0 of 90 EUR/)).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Offline reward' })).toHaveAttribute('aria-valuetext', '0 of 90 EUR');
     });
   });
 
@@ -347,7 +380,7 @@ test.describe('Rewards', () => {
       }
 
       await page.goto('/');
-      await expect(page.getByText('Long trip · 27 of 500 EUR')).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Long trip' })).toHaveAttribute('aria-valuetext', '27 of 500 EUR');
       await expect(page.getByText('Pending to move: 27 EUR')).toBeVisible();
 
       // Abandoning does not cancel what is still to be moved.
@@ -411,7 +444,7 @@ test.describe('Rewards', () => {
 
       await expect(page.getByText('Pending to move: 12 EUR')).toBeVisible();
       await expect(page.getByText('Transferred: 15 EUR')).toBeVisible();
-      await expect(page.getByText('Piano · 27 of 500 EUR')).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Piano' })).toHaveAttribute('aria-valuetext', '27 of 500 EUR');
       await expect(page.getByRole('button', { name: /Mark as transferred, week of/ })).toHaveCount(1);
 
       // Marked prompts survive a reload.
@@ -463,7 +496,7 @@ test.describe('Rewards', () => {
       }
 
       await page.goto('/');
-      await expect(page.getByText('Drum kit · 30 of 500 EUR')).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Drum kit' })).toHaveAttribute('aria-valuetext', '30 of 500 EUR');
       // Move the first week's 15.
       await page.getByRole('button', { name: /Mark as transferred, week of/ }).first().click();
       await expect(page.getByText('Transferred: 15 EUR')).toBeVisible();
@@ -472,9 +505,128 @@ test.describe('Rewards', () => {
       for (const id of entryIds) await page.request.delete(`${BACKEND_URL}/api/entries/${id}`);
       await page.reload();
 
-      await expect(page.getByText('Drum kit · 15 of 500 EUR')).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Drum kit' })).toHaveAttribute('aria-valuetext', '15 of 500 EUR');
       await expect(page.getByText('Transferred: 15 EUR')).toBeVisible();
       await expect(page.getByText(/Pending to move/)).toHaveCount(0);
+    });
+  });
+
+  test.describe('Continuous Reward', () => {
+    const CONTINUOUS = 'Continuous Reward Test User';
+
+    test.beforeAll(async ({ browser }) => {
+      const page = await browser.newPage();
+      page.setViewportSize(MOBILE_VIEWPORT);
+      await createUser(page, CONTINUOUS);
+      await page.close();
+    });
+
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    async function ids(page: import('@playwright/test').Page) {
+      const users = (await (await page.request.get(`${BACKEND_URL}/api/users`)).json()) as {
+        id: number;
+        name: string;
+      }[];
+      const userId = users.find((u) => u.name === CONTINUOUS)!.id;
+      const habits = (await (
+        await page.request.get(`${BACKEND_URL}/api/habit-definitions?userId=${userId}`)
+      ).json()) as { id: number; name: string }[];
+      return { userId, running: habits.find((h) => h.name === 'Running')! };
+    }
+
+    test('earns each settled week with no price, can be marked, given a price, and abandoned', async ({ page }) => {
+      await switchToUser(page, CONTINUOUS);
+      await page.goto('/settings');
+
+      // Create it with only the saving per session.
+      await page.getByRole('button', { name: 'Add reward to Running' }).click();
+      await page.getByRole('radio', { name: 'Continuous reward' }).check();
+      await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0);
+      await page.getByLabel('Per day').fill('3');
+      await page.getByRole('button', { name: 'Create reward' }).click();
+      await expect(page.getByRole('button', { name: 'Edit reward Continuous reward' })).toContainText('3 EUR');
+
+      await page.goto('/');
+      await expect(page.getByText('Continuous reward', { exact: true })).toBeVisible();
+      await expect(page.getByText('Last week: 0 EUR')).toBeVisible();
+
+      // Backdate it: abandon, then re-create with an earlier start so weeks settle.
+      const { userId, running } = await ids(page);
+      const rewards = (await (await page.request.get(`${BACKEND_URL}/api/rewards?userId=${userId}`)).json()) as {
+        id: number;
+      }[];
+      await page.request.post(`${BACKEND_URL}/api/rewards/${rewards[0].id}/abandon`, {
+        data: { userId, today: iso(new Date()) },
+      });
+      const monday = new Date();
+      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - 14);
+      const day = (offset: number) => {
+        const d = new Date(monday);
+        d.setDate(d.getDate() + offset);
+        return iso(d);
+      };
+      await page.request.post(`${BACKEND_URL}/api/rewards`, {
+        data: { kind: 'continuous', userId, habitDefinitionId: running.id, tariff: 3, startDate: day(0) },
+      });
+      for (const offset of [0, 1, 2, 3, 4, 7, 8, 9, 10]) {
+        await page.request.post(`${BACKEND_URL}/api/entries`, {
+          data: { userId, habitDefinitionId: running.id, date: day(offset), recordedOn: day(offset), data: { duration: 30 } },
+        });
+      }
+
+      // Two settled weeks (15 and 12): last week earned 12, nothing capped, 27 to move.
+      await page.goto('/');
+      await expect(page.getByText('Last week: 12 EUR')).toBeVisible();
+      await expect(page.getByText('Pending to move: 27 EUR')).toBeVisible();
+      await expect(page.getByText(/ of \d+ EUR/)).toHaveCount(0);
+
+      // Marking the 15 leaves 12 to move.
+      await page.getByRole('button', { name: /Mark as transferred, week of/ }).first().click();
+      await expect(page.getByText('Pending to move: 12 EUR')).toBeVisible();
+
+      // Giving it a name and a price at or below what it earned achieves it.
+      await page.goto('/settings');
+      await page.getByRole('button', { name: 'Edit reward Continuous reward' }).click();
+      await page.getByRole('button', { name: 'Give it a name and price' }).click();
+      await page.getByLabel('Name', { exact: true }).fill('Trainers');
+      await page.getByLabel('Price').fill('20');
+      await page.getByRole('button', { name: 'Save reward' }).click();
+
+      await expect(page.getByRole('heading', { name: 'Reward history' })).toBeVisible();
+      await expect(page.getByText('Achieved · Running')).toBeVisible();
+      await expect(page.getByText('20 EUR', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add reward to Running' })).toBeVisible();
+    });
+
+    test('a Priced Reward switches to a Continuous Reward after a confirmation that says what is lost', async ({
+      page,
+    }) => {
+      await switchToUser(page, CONTINUOUS);
+      await page.goto('/settings');
+
+      await page.getByRole('button', { name: 'Add reward to Running' }).click();
+      await page.getByLabel('Name', { exact: true }).fill('Weekend away');
+      await page.getByLabel('Price').fill('300');
+      await page.getByLabel('Per day').fill('4');
+      await page.getByRole('button', { name: 'Create reward' }).click();
+
+      await page.getByRole('button', { name: 'Edit reward Weekend away' }).click();
+      await page.getByRole('button', { name: 'Switch to a continuous reward' }).click();
+      await expect(page.getByText(/starts from zero today/)).toBeVisible();
+      await expect(page.getByText(/count for neither/)).toBeVisible();
+
+      // Cancelling keeps the Priced Reward: its edit dialog is still there, unchanged.
+      await page.getByRole('button', { name: 'Keep my reward' }).click();
+      await expect(page.getByLabel('Price')).toHaveValue('300');
+
+      await page.getByRole('button', { name: 'Switch to a continuous reward' }).click();
+      await page.getByLabel('Per day for the new reward').fill('2');
+      await page.getByRole('button', { name: 'Yes, switch' }).click();
+
+      await expect(page.getByRole('button', { name: 'Edit reward Continuous reward' })).toContainText('2 EUR');
+      await expect(page.getByText('Abandoned · Running').first()).toBeVisible();
     });
   });
 });

@@ -249,12 +249,18 @@ function HabitRow({
             <button
               type="button"
               onClick={onEditReward}
-              aria-label={t('rewards.edit.aria', { name: reward.name })}
+              aria-label={t('rewards.edit.aria', {
+                name: reward.kind === 'priced' ? reward.name : t('rewards.continuous'),
+              })}
               className="flex items-baseline gap-2 text-xs text-ink-soft tabular-nums hover:text-ink"
             >
               <Gift aria-hidden className="h-3 w-3 shrink-0 self-center" />
-              <span className="truncate">{reward.name}</span>
-              <span className="shrink-0">{formatCurrency(reward.price, currency)}</span>
+              <span className="truncate">
+                {reward.kind === 'priced' ? reward.name : t('rewards.continuous')}
+              </span>
+              <span className="shrink-0">
+                {formatCurrency(reward.kind === 'priced' ? reward.price : reward.tariff, currency)}
+              </span>
             </button>
           )}
         </span>
@@ -272,6 +278,17 @@ function HabitRow({
             variant="ghost"
             onClick={onAddReward}
             aria-label={t('rewards.add.aria', { habit: habit.name })}
+          >
+            <Gift className="h-4 w-4" />
+          </Button>
+        )}
+        {reward && (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="text-primary hover:text-primary/80"
+            onClick={onEditReward}
+            aria-label={t('rewards.editFor.aria', { habit: habit.name })}
           >
             <Gift className="h-4 w-4" />
           </Button>

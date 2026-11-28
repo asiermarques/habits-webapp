@@ -119,6 +119,10 @@ There is no global content width. Each page sets its own:
 
 The header (`components/Header.tsx`) deliberately spans the full viewport — it adopts the visual width of whichever page is showing rather than fighting it. It reads as its own surface: `bg-card/90` (the warm off-white, never a cold `#fff`) with `backdrop-blur-md` and a 1px `--hairline` bottom border. At the top of the page that's all — the bar stays flat, true to the system. A soft elevation shadow (in the `surface` shadow language) fades in via `transition-shadow` **only once the page scrolls** (`window.scrollY > 8`), so the lift appears exactly when there's content sliding beneath the bar and never as idle decoration. This is the one sanctioned per-element shadow; don't make it static, and don't add shadows to other surfaces (§5).
 
+### Reward cards (Home)
+
+The one place Home uses `surface` cards in a list: each active Reward is a feature card, because it is what the habits are *for*. Anatomy, top to bottom: habit color dot + habit name (`text-xs` ink-soft) and the edit pencil → Reward name in Fraunces `text-xl` (narrative, so serif) → Pot in Geist `text-2xl font-semibold` with "of <price>" in ink-soft and a mono percentage → a 2px-high bar (`bg-paper-deep` track, `bg-moss-deep` fill, `bg-moss/25` preview of the current week) → a hairline-separated **this-week track** of seven `rounded-sm` cells (moss = counts, card + hairline = still open, today dashed moss, paper-deep = missed, dashed at half opacity = before the Reward started) with one ink-soft sentence and the **Log today** outline button in moss → money still to move, in a recessed `bg-paper-deep/70` strip whose only color is a clay dot. One signal per thing: moss means earned or earnable, clay means money waiting on the User, and nothing turns ember — a missed day is neutral, never a warning.
+
 ### Section divider pattern
 
 The recurring rhythm across the app:
@@ -153,6 +157,7 @@ This is **the** atmosphere. Don't add gradients to individual cards — the page
 Restrained. The base layer ships one keyframe: `rise` (8px upward translate + fade-in over 0.6s with a soft ease).
 
 - Apply `rise` to the top-level page container so each route entrance has one orchestrated reveal.
+- `fill-in` (a one-time `scaleX` grow from the left edge) is the only other keyframe: it animates a progress fill — the Reward bar on Home — as the page arrives. It is an entrance, not a state change; later value changes transition `width`. Both `rise` and `fill-in` are switched off under `prefers-reduced-motion`.
 - Avoid scattered hover bounces, scroll-jacking, or anything that draws attention without purpose.
 - Transitions on interactive elements should target `color`, `background-color`, `border-color`, `opacity` — never `transform` for state changes.
 

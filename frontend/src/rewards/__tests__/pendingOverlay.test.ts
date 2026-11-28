@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import type { ActiveReward } from '@habitsapp/shared';
+import type { ActiveContinuousReward, ActivePricedReward, ActiveReward } from '@habitsapp/shared';
 import type { PendingEntryOp, PendingEntryRecord } from '@/entries/offlineStore';
 import { overlayPendingPot, totalToMove, totalTransferred } from '../pendingOverlay';
 
 // 2026-11-16 is a Monday. The week 16–22 settles on Monday 2026-11-23.
 const TODAY = '2026-11-23';
 
-function reward(overrides: Partial<ActiveReward> = {}): ActiveReward {
+function reward(overrides: Partial<ActivePricedReward> = {}): ActiveReward {
   return {
     id: 1,
     userId: 1,
     habitDefinitionId: 10,
+    kind: 'priced',
     name: 'New trainers',
     price: 120,
     tariff: 3,
@@ -259,5 +260,71 @@ describe('totals', () => {
 
   it('transferred adds up only the marked prompts', () => {
     expect(totalTransferred(prompts)).toBe(15);
+  });
+});
+
+describe('overlayPendingPot for a Continuous Reward', () => {
+  // The week 16–22 settled on 2026-11-23.
+  const continuous = (overrides: Partial<ActiveContinuousReward> = {}): ActiveContinuousReward => ({
+    id: 2,
+    userId: 1,
+    habitDefinitionId: 10,
+    kind: 'continuous',
+    tariff: 3,
+    status: 'active',
+    startDate: '2026-11-16',
+    pot: 0,
+    lastWeekEarned: 0,
+    earningDates: [],
+    previousTariffs: [],
+    prompts: [],
+    createdAt: '',
+    ...overrides,
+  });
+
+  it('recomputes last week and its prompt when a queued Entry tips it over the minimum', () => {
+    const r = continuous({ earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'] });
+
+    const result = overlayPendingPot(r, [pendingCreate({ date: '2026-11-19' })], [], TODAY);
+
+    expect(result).toMatchObject({ pending: true, pot: 12, lastWeekEarned: 12 });
+    expect(result.prompts).toEqual([{ weekStart: '2026-11-16', amount: 12, transferred: false }]);
+  });
+
+  it('lowers the estimate and drops the unmarked prompt on a queued deletion', () => {
+    const r = continuous({
+      pot: 12,
+      lastWeekEarned: 12,
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'],
+      prompts: [{ weekStart: '2026-11-16', amount: 12, transferred: false }],
+    });
+
+    const result = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-19' })], TODAY);
+
+    expect(result).toMatchObject({ pending: true, pot: 0, lastWeekEarned: 0, prompts: [] });
+  });
+
+  it('never caps the figure', () => {
+    const r = continuous({ tariff: 500, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'] });
+
+    expect(overlayPendingPot(r, [pendingCreate({ date: '2026-11-19' })], [], TODAY).pot).toBe(2000);
+  });
+
+  it('keeps a marked prompt as recorded', () => {
+    const r = continuous({
+      pot: 15,
+      lastWeekEarned: 15,
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'],
+      prompts: [{ weekStart: '2026-11-16', amount: 15, transferred: true }],
+    });
+
+    const result = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-19' }), pendingDelete({ date: '2026-11-20' })], TODAY);
+
+    expect(result.prompts).toEqual([{ weekStart: '2026-11-16', amount: 15, transferred: true }]);
+    expect(result.pot).toBe(15);
+  });
+
+  it('reports no last-week figure for a Priced Reward', () => {
+    expect(overlayPendingPot(reward(), [], [], TODAY).lastWeekEarned).toBeUndefined();
   });
 });

@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   computePot,
+  currentWeek,
   firstWeekMinimum,
   flooredPot,
   isInAccrualWindow,
+  lastWeekEarned,
   settleWeeks,
   transferPrompts,
   withTransfers,
@@ -264,5 +266,131 @@ describe('flooredPot', () => {
 
   it('is capped at the price', () => {
     expect(flooredPot(200, 15, 120)).toBe(120);
+  });
+});
+
+describe('transferPrompts of a Continuous Reward (no price)', () => {
+  const reward = { startDate: MON_A, tariff: 3 };
+
+  it('asks for exactly what each Earning Week earned, with no cap', () => {
+    const weekA = ['16', '17', '18', '19', '20'].map((d) => onTime(`2026-11-${d}`));
+    const weekB = ['23', '24', '25', '26'].map((d) => onTime(`2026-11-${d}`));
+
+    expect(transferPrompts(reward, [...weekA, ...weekB], MON_C)).toEqual([
+      { weekStart: MON_A, amount: 15 },
+      { weekStart: MON_B, amount: 12 },
+    ]);
+  });
+
+  it('asks for nothing for a week below the minimum', () => {
+    const entries = ['16', '17', '18'].map((d) => onTime(`2026-11-${d}`));
+    expect(transferPrompts(reward, entries, MON_B)).toEqual([]);
+  });
+});
+
+describe('transferPrompts counts marked transfers first toward the price', () => {
+  // Three settled weeks of 30 (tariff 10 × 3 days... use 6 days at 5).
+  const reward = { startDate: MON_A, tariff: 5, price: 80 };
+  const week = (monday: string) =>
+    [0, 1, 2, 3, 4, 5].map((i) => {
+      const d = new Date(Date.UTC(+monday.slice(0, 4), +monday.slice(5, 7) - 1, +monday.slice(8)) + i * 86_400_000);
+      return onTime(d.toISOString().slice(0, 10));
+    });
+  const entries = [...week(MON_A), ...week(MON_B), ...week('2026-11-30')];
+
+  it('without marks, caps the prompts in week order', () => {
+    expect(transferPrompts(reward, entries, '2026-12-07')).toEqual([
+      { weekStart: MON_A, amount: 30 },
+      { weekStart: MON_B, amount: 30 },
+      { weekStart: '2026-11-30', amount: 20 },
+    ]);
+  });
+
+  it('lets the marked weeks consume the price before the unmarked ones', () => {
+    const marked = [{ weekStart: '2026-11-30', amount: 30 }];
+    expect(transferPrompts(reward, entries, '2026-12-07', marked)).toEqual([
+      { weekStart: MON_A, amount: 30 },
+      { weekStart: MON_B, amount: 20 },
+    ]);
+  });
+
+  it('asks for nothing more when the marks already reach the price', () => {
+    const marked = [{ weekStart: MON_A, amount: 80 }];
+    expect(transferPrompts(reward, entries, '2026-12-07', marked)).toEqual([]);
+  });
+});
+
+describe('flooredPot without a price', () => {
+  it('is uncapped', () => {
+    expect(flooredPot(500, 15, null)).toBe(500);
+  });
+
+  it('never drops below what was transferred', () => {
+    expect(flooredPot(9, 15, null)).toBe(15);
+  });
+});
+
+describe('lastWeekEarned', () => {
+  const reward = { startDate: MON_A, tariff: 3 };
+
+  it('is 0 before any week has settled', () => {
+    expect(lastWeekEarned(reward, [], MON_A)).toBe(0);
+  });
+
+  it('is what the most recently settled week earned', () => {
+    const entries = ['16', '17', '18', '19', '20'].map((d) => onTime(`2026-11-${d}`));
+    expect(lastWeekEarned(reward, entries, MON_B)).toBe(15);
+    expect(lastWeekEarned(reward, entries, MON_C)).toBe(0);
+  });
+});
+
+describe('currentWeek', () => {
+  // Thursday of week B.
+  const THU_B = '2026-11-26';
+  const reward = { startDate: MON_A, tariff: 3 };
+
+  it('marks each day of the week as complete, open or closed', () => {
+    const week = currentWeek(reward, [onTime('2026-11-23'), onTime('2026-11-24')], THU_B);
+    expect(week.weekStart).toBe(MON_B);
+    expect(week.days.map((d) => d.state)).toEqual([
+      'complete', // Mon
+      'complete', // Tue
+      'open', // Wed: yesterday, still inside the Accrual Window
+      'open', // Thu: today
+      'open',
+      'open',
+      'open',
+    ]);
+    expect(week.days.at(-1)?.date).toBe('2026-11-29');
+  });
+
+  it('closes a day once it is past the Accrual Window without an Entry', () => {
+    const week = currentWeek(reward, [], THU_B);
+    expect(week.days.slice(0, 2).map((d) => d.state)).toEqual(['closed', 'closed']);
+    expect(week.openDays).toBe(5);
+  });
+
+  it('earns nothing below the minimum and tariff × days from it', () => {
+    const three = ['2026-11-23', '2026-11-24', '2026-11-25'].map(onTime);
+    expect(currentWeek(reward, three, THU_B)).toMatchObject({ completeDays: 3, minimum: 4, earning: 0 });
+    const four = [...three, onTime(THU_B)];
+    expect(currentWeek(reward, four, THU_B)).toMatchObject({ completeDays: 4, earning: 12 });
+  });
+
+  it('ignores an Entry logged outside the Accrual Window', () => {
+    const late = { date: '2026-11-23', recordedOn: '2026-11-25' };
+    expect(currentWeek(reward, [late], THU_B).completeDays).toBe(0);
+  });
+
+  it('uses the first-week minimum and marks the days before the start as inactive', () => {
+    const week = currentWeek({ startDate: '2026-11-25', tariff: 3 }, [], THU_B);
+    expect(week.minimum).toBe(firstWeekMinimum('2026-11-25'));
+    expect(week.days.slice(0, 2).map((d) => d.state)).toEqual(['inactive', 'inactive']);
+    expect(week.days[2].state).toBe('open');
+  });
+
+  it('applies the Tariff in force for the unsettled week', () => {
+    const changed = { startDate: MON_A, tariff: 5, previousTariffs: [{ until: MON_B, tariff: 3 }] };
+    expect(currentWeek(changed, [], THU_B).tariff).toBe(5);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ActiveReward } from '@habitsapp/shared';
+import type { ActiveContinuousReward, ActivePricedReward, ActiveReward } from '@habitsapp/shared';
 import { RewardsBlock } from '../RewardsBlock';
 import { formatDate } from '@/entries/date';
 import { apiFetch } from '@/lib/api';
@@ -19,11 +19,25 @@ vi.mock('@/lib/api', () => ({
 
 const apiFetchMock = vi.mocked(apiFetch);
 
-function reward(overrides: Partial<ActiveReward>): ActiveReward {
+// A Priced Reward's Pot renders as a progress bar named after the Reward, whose
+// value reads "<pot> of <price>".
+function getProgress(name: string, value: string) {
+  const bar = screen.getByRole('progressbar', { name });
+  expect(bar).toHaveAttribute('aria-valuetext', value);
+  return bar;
+}
+
+async function findProgress(name: string, value: string) {
+  await screen.findByRole('progressbar', { name });
+  return vi.waitFor(() => getProgress(name, value));
+}
+
+function reward(overrides: Partial<ActivePricedReward>): ActiveReward {
   return {
     id: 1,
     userId: 1,
     habitDefinitionId: 1,
+    kind: 'priced',
     name: 'New trainers',
     price: 120,
     tariff: 3,
@@ -73,7 +87,7 @@ describe('RewardsBlock', () => {
       </TestProviders>,
     );
 
-    expect(await screen.findByText('New trainers · 0 of 120 EUR')).toBeInTheDocument();
+    expect(await findProgress('New trainers', '0 of 120 EUR')).toBeInTheDocument();
   });
 
   it('lists every active Reward when several habits have one', async () => {
@@ -88,8 +102,48 @@ describe('RewardsBlock', () => {
       </TestProviders>,
     );
 
-    expect(await screen.findByText('New trainers · 0 of 120 EUR')).toBeInTheDocument();
-    expect(screen.getByText('New book · 0 of 25 EUR')).toBeInTheDocument();
+    expect(await findProgress('New trainers', '0 of 120 EUR')).toBeInTheDocument();
+    expect(getProgress('New book', '0 of 25 EUR')).toBeInTheDocument();
+  });
+
+  it('opens Edit Reward from a Reward on Home, prefilled with its values', async () => {
+    mockApi([reward({ id: 1, name: 'New trainers', price: 120, tariff: 3 })]);
+    const user = userEvent.setup();
+
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Edit reward New trainers' }));
+    expect(await screen.findByRole('dialog', { name: 'Edit reward' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('New trainers');
+    expect(screen.getByLabelText('Price')).toHaveValue(120);
+  });
+
+  it('saves an edit made from Home', async () => {
+    mockApi([reward({ id: 1, name: 'New trainers', price: 120, tariff: 3 })]);
+    const user = userEvent.setup();
+
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Edit reward New trainers' }));
+    const price = await screen.findByLabelText('Price');
+    await user.clear(price);
+    await user.type(price, '150');
+    await user.click(screen.getByRole('button', { name: 'Save reward' }));
+
+    await vi.waitFor(() =>
+      expect(apiFetchMock).toHaveBeenCalledWith('/rewards/1', {
+        method: 'PUT',
+        body: { userId: 1, today: '2026-11-26', name: 'New trainers', price: 150, tariff: 3 },
+      }),
+    );
   });
 
   it('shows the Pot accrued so far as money', async () => {
@@ -101,7 +155,7 @@ describe('RewardsBlock', () => {
       </TestProviders>,
     );
 
-    expect(await screen.findByText('New trainers · 15 of 120 EUR')).toBeInTheDocument();
+    expect(await findProgress('New trainers', '15 of 120 EUR')).toBeInTheDocument();
   });
 
   it('asks the server for the Pot windowed against the User’s local day', async () => {
@@ -151,7 +205,7 @@ describe('RewardsBlock', () => {
       </TestProviders>,
     );
 
-    await screen.findByText(/New trainers/);
+    await screen.findByRole('heading', { name: 'New trainers' });
     expect(screen.queryByText(/Minimum this first week/)).not.toBeInTheDocument();
   });
 
@@ -164,7 +218,7 @@ describe('RewardsBlock', () => {
       </TestProviders>,
     );
 
-    await screen.findByText(/New trainers/);
+    await screen.findByRole('heading', { name: 'New trainers' });
     expect(screen.queryByText(/Minimum this first week/)).not.toBeInTheDocument();
   });
 
@@ -194,7 +248,7 @@ describe('RewardsBlock', () => {
       </TestProviders>,
     );
 
-    await screen.findByText(/New trainers/);
+    await screen.findByRole('heading', { name: 'New trainers' });
     expect(apiFetchMock).not.toHaveBeenCalledWith('/rewards/settle', expect.anything());
   });
 
@@ -220,7 +274,7 @@ describe('RewardsBlock', () => {
         </TestProviders>,
       );
 
-      expect(await screen.findByText('New trainers · 12 of 120 EUR')).toBeInTheDocument();
+      expect(await findProgress('New trainers', '12 of 120 EUR')).toBeInTheDocument();
       expect(screen.getByText('Includes changes not synced yet')).toBeInTheDocument();
     });
 
@@ -248,7 +302,7 @@ describe('RewardsBlock', () => {
         </TestProviders>,
       );
 
-      expect(await screen.findByText('New trainers · 0 of 120 EUR')).toBeInTheDocument();
+      expect(await findProgress('New trainers', '0 of 120 EUR')).toBeInTheDocument();
       expect(screen.getByText('Includes changes not synced yet')).toBeInTheDocument();
     });
 
@@ -261,7 +315,7 @@ describe('RewardsBlock', () => {
         </TestProviders>,
       );
 
-      expect(await screen.findByText('New trainers · 12 of 120 EUR')).toBeInTheDocument();
+      expect(await findProgress('New trainers', '12 of 120 EUR')).toBeInTheDocument();
       expect(screen.queryByText('Includes changes not synced yet')).not.toBeInTheDocument();
     });
 
@@ -282,7 +336,7 @@ describe('RewardsBlock', () => {
         </TestProviders>,
       );
 
-      await screen.findByText('New trainers · 12 of 12 EUR');
+      await findProgress('New trainers', '12 of 12 EUR');
       expect(apiFetchMock).not.toHaveBeenCalledWith('/rewards/settle', expect.anything());
     });
   });
@@ -316,7 +370,7 @@ describe('RewardsBlock', () => {
         </TestProviders>,
       );
 
-      await screen.findByText(/New trainers/);
+      await screen.findByRole('heading', { name: 'New trainers' });
       expect(screen.queryByText(/Pending to move/)).not.toBeInTheDocument();
     });
 
@@ -451,5 +505,286 @@ describe('RewardsBlock', () => {
 
     await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(expect.stringContaining('/rewards?userId=1&today=')));
     expect(container).toBeEmptyDOMElement();
+  });
+
+  describe('Continuous Reward', () => {
+    const continuous = (overrides: Partial<ActiveContinuousReward> = {}): ActiveReward => ({
+      id: 5,
+      userId: 1,
+      habitDefinitionId: 1,
+      kind: 'continuous',
+      tariff: 3,
+      status: 'active',
+      startDate: '2026-11-23', // a Monday
+      pot: 0,
+      lastWeekEarned: 0,
+      earningDates: [],
+      previousTariffs: [],
+      prompts: [],
+      createdAt: '2026-11-26 10:00:00',
+      ...overrides,
+    });
+
+    it('opens Edit Reward on Home showing only the Tariff', async () => {
+      mockApi([continuous({ tariff: 2 })]);
+      const user = userEvent.setup();
+
+      render(
+        <TestProviders>
+          <RewardsBlock />
+        </TestProviders>,
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'Edit reward Continuous reward' }));
+      expect(await screen.findByLabelText('Per day')).toHaveValue(2);
+      expect(screen.queryByLabelText('Price')).not.toBeInTheDocument();
+    });
+
+    it('shows the label and what it earned last week, with no price, total or progress', async () => {
+      mockApi([continuous({ pot: 15, lastWeekEarned: 15 })]);
+
+      render(
+        <TestProviders>
+          <RewardsBlock />
+        </TestProviders>,
+      );
+
+      expect(await screen.findByText('Continuous reward')).toBeInTheDocument();
+      expect(screen.getByText('Last week: 15 EUR')).toBeInTheDocument();
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    });
+
+    it('shows 0 last week and the first-week minimum before the first week settles', async () => {
+      mockApi([continuous({ startDate: '2026-11-25' })]);
+
+      render(
+        <TestProviders>
+          <RewardsBlock />
+        </TestProviders>,
+      );
+
+      expect(await screen.findByText('Last week: 0 EUR')).toBeInTheDocument();
+      expect(screen.getByText('Minimum this first week: 3')).toBeInTheDocument();
+    });
+
+    it('shows pending to move and marks a prompt for its full amount', async () => {
+      mockApi([
+        continuous({
+          pot: 27,
+          lastWeekEarned: 12,
+          prompts: [
+            { weekStart: '2026-11-09', amount: 15, transferred: false },
+            { weekStart: '2026-11-16', amount: 12, transferred: false },
+          ],
+        }),
+      ]);
+      const user = userEvent.setup();
+
+      render(
+        <TestProviders>
+          <RewardsBlock />
+        </TestProviders>,
+      );
+
+      expect(await screen.findByText('Pending to move: 27 EUR')).toBeInTheDocument();
+      await user.click(
+        screen.getByRole('button', { name: `Mark as transferred, week of ${formatDate('2026-11-09')}` }),
+      );
+      await vi.waitFor(() =>
+        expect(apiFetchMock).toHaveBeenCalledWith('/rewards/5/transfers', {
+          method: 'POST',
+          body: { userId: 1, weekStart: '2026-11-09', today: '2026-11-26' },
+        }),
+      );
+    });
+
+    it('is never settled as achieved, whatever it earned', async () => {
+      mockApi([continuous({ pot: 5000, lastWeekEarned: 100 })]);
+
+      render(
+        <TestProviders>
+          <RewardsBlock />
+        </TestProviders>,
+      );
+
+      await screen.findByText('Continuous reward');
+      expect(apiFetchMock).not.toHaveBeenCalledWith('/rewards/settle', expect.anything());
+    });
+  });
+});
+
+
+describe('RewardsBlock week track and invitation', () => {
+  const running = {
+    id: 1,
+    userId: 1,
+    name: 'Running',
+    type: 'workout',
+    positive: true,
+    color: '#4a6f54',
+    createdAt: 'now',
+    hasEntries: true,
+  };
+
+  function mockWithHabits(rewards: ActiveReward[], habits: unknown[] = [running]) {
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === '/users') return [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now' }];
+      if (path === '/rewards/settle') return { achieved: [] };
+      if (path.startsWith('/rewards')) return rewards;
+      if (path.startsWith('/habit-definitions')) return habits;
+      if (path === '/settings') return { currency: 'EUR', locale: 'en' };
+      return {};
+    });
+  }
+
+  const renderBlock = () =>
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+  beforeEach(() => {
+    apiFetchMock.mockReset();
+    discardAllPending();
+    localStorage.clear();
+    // Thursday 2026-11-26: Mon 23 and Tue 24 are past the Accrual Window.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 26, 12));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('names the habit the Reward is for', async () => {
+    mockWithHabits([reward({ startDate: '2026-11-16' })]);
+    renderBlock();
+    expect(await screen.findByText('Running')).toBeInTheDocument();
+  });
+
+  it('says how many more days this week needs to earn, and what it would earn', async () => {
+    mockWithHabits([reward({ startDate: '2026-11-16', earningDates: ['2026-11-23', '2026-11-24'] })]);
+    renderBlock();
+    expect(await screen.findByText('2 of 4 days')).toBeInTheDocument();
+    expect(screen.getByText('2 more days and this week earns 12 EUR.')).toBeInTheDocument();
+  });
+
+  it('marks each day of the week as counting, open or not logged', async () => {
+    mockWithHabits([reward({ startDate: '2026-11-16', earningDates: ['2026-11-23'] })]);
+    renderBlock();
+    const week = await screen.findByRole('list', { name: 'This week' });
+    const labels = [...week.querySelectorAll('li')].map((li) => li.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      `${formatDate('2026-11-23')}: counts`,
+      `${formatDate('2026-11-24')}: not logged`,
+      `${formatDate('2026-11-25')}: still open`,
+      `${formatDate('2026-11-26')}: still open`,
+      `${formatDate('2026-11-27')}: still open`,
+      `${formatDate('2026-11-28')}: still open`,
+      `${formatDate('2026-11-29')}: still open`,
+    ]);
+    expect(week.querySelector('[aria-current="date"]')).toHaveAttribute(
+      'aria-label',
+      `${formatDate('2026-11-26')}: still open`,
+    );
+  });
+
+  it('says what the week is earning once it reaches its minimum', async () => {
+    const fourDays = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'];
+    mockWithHabits([reward({ startDate: '2026-11-16', earningDates: fourDays })]);
+    renderBlock();
+    expect(
+      await screen.findByText('This week is earning 12 EUR. Each extra day adds 3 EUR.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says the Reward is reached on Monday when this week covers the rest of the price', async () => {
+    const fourDays = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'];
+    mockWithHabits([reward({ startDate: '2026-11-16', price: 20, pot: 10, earningDates: fourDays })]);
+    renderBlock();
+    expect(
+      await screen.findByText('Keep this up and New trainers is yours on Monday.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says plainly when the week can no longer reach its minimum', async () => {
+    vi.setSystemTime(new Date(2026, 10, 28, 12)); // Saturday: only Fri, Sat, Sun left
+    mockWithHabits([reward({ startDate: '2026-11-16' })]);
+    renderBlock();
+    expect(
+      await screen.findByText("This week can't reach 4 days anymore. Next week starts fresh on Monday."),
+    ).toBeInTheDocument();
+  });
+
+  it('invites the User to add a Reward when a positive habit has none', async () => {
+    mockWithHabits([]);
+    renderBlock();
+    const invite = await screen.findByRole('link', { name: /What are your habits for\?/ });
+    expect(invite).toHaveAttribute('href', '/settings');
+  });
+
+  it('shows no invitation when every habit is negative', async () => {
+    mockWithHabits([], [{ ...running, positive: false }]);
+    const { container } = renderBlock();
+    await vi.waitFor(() =>
+      expect(apiFetchMock).toHaveBeenCalledWith(expect.stringContaining('/habit-definitions')),
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('RewardsBlock log today', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset();
+    discardAllPending();
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 26, 12)); // Thursday
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function mockWith(rewards: ActiveReward[]) {
+    const habits = [
+      { id: 1, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#4a6f54', createdAt: 'now', hasEntries: true },
+      { id: 2, userId: 1, name: 'Alpha', type: 'custom', positive: true, color: '#d49f75', createdAt: 'now', hasEntries: false },
+    ];
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === '/users') return [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now' }];
+      if (path.startsWith('/rewards')) return rewards;
+      if (path.startsWith('/habit-definitions')) return habits;
+      if (path === '/settings') return { currency: 'EUR', locale: 'en' };
+      return {};
+    });
+  }
+
+  it('opens the log form with the Reward’s habit already chosen', async () => {
+    mockWith([reward({ habitDefinitionId: 1, startDate: '2026-11-16' })]);
+    const user = userEvent.setup();
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Log today' }));
+    const dialog = await screen.findByRole('dialog');
+    // "Alpha" sorts first, so only a preselection explains "Running".
+    expect(within(dialog).getByRole('combobox', { name: 'Habit' })).toHaveTextContent('Running');
+  });
+
+  it('offers no "Log today" once today already counts', async () => {
+    mockWith([reward({ habitDefinitionId: 1, startDate: '2026-11-16', earningDates: ['2026-11-26'] })]);
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    await screen.findByText('1 of 4 days');
+    expect(screen.queryByRole('button', { name: 'Log today' })).not.toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import {
   computePot,
   flooredPot,
   isInAccrualWindow,
+  lastWeekEarned,
   transferPrompts,
   withTransfers,
 } from '@habitsapp/shared/pot';
@@ -15,6 +16,12 @@ export type OverlaidPot = {
   pending: boolean;
   // The weekly transfer prompts, recomputed with the queued changes applied.
   prompts: TransferPromptStatus[];
+  // What the last settled Earning Week earned, recomputed with the queued
+  // changes applied. Only a Continuous Reward shows it.
+  lastWeekEarned?: number;
+  // The dates of the Entries that earn, with the queued changes applied: what
+  // the Home week track reads to show the week that has not settled yet.
+  earningDates: string[];
 };
 
 // What the User still has to move: the sum of the prompts not yet marked.
@@ -46,7 +53,16 @@ export function overlayPendingPot(
 ): OverlaidPot {
   const creates = pendingCreates.filter((p) => p.habitDefinitionId === reward.habitDefinitionId);
   const ops = pendingOps.filter((op) => op.habitDefinitionId === reward.habitDefinitionId);
-  if (creates.length === 0 && ops.length === 0) return { pot: reward.pot, pending: false, prompts: reward.prompts };
+  const serverLastWeek = reward.kind === 'continuous' ? { lastWeekEarned: reward.lastWeekEarned } : {};
+  if (creates.length === 0 && ops.length === 0) {
+    return {
+      pot: reward.pot,
+      pending: false,
+      prompts: reward.prompts,
+      earningDates: reward.earningDates,
+      ...serverLastWeek,
+    };
+  }
 
   const dates = [...reward.earningDates];
   for (const create of creates) {
@@ -66,14 +82,17 @@ export function overlayPendingPot(
     previousTariffs: reward.previousTariffs,
   };
   const potEntries = dates.map((date) => ({ date, recordedOn: date }));
+  // A Continuous Reward has no price: nothing is capped.
+  const price = reward.kind === 'priced' ? reward.price : null;
+  // Marked weeks keep the amount recorded on the server; only the unmarked
+  // ones are recomputed from the queued changes, and the marks consume the
+  // price first (ADR 0006).
+  const marked = reward.prompts.filter((p) => p.transferred);
   return {
-    pot: flooredPot(computePot(config, potEntries, today), totalTransferred(reward.prompts), reward.price),
+    pot: flooredPot(computePot(config, potEntries, today), totalTransferred(reward.prompts), price),
     pending: true,
-    // Marked weeks keep the amount recorded on the server; only the unmarked
-    // ones are recomputed from the queued changes.
-    prompts: withTransfers(
-      transferPrompts({ ...config, price: reward.price }, potEntries, today),
-      reward.prompts.filter((p) => p.transferred),
-    ),
+    prompts: withTransfers(transferPrompts({ ...config, price }, potEntries, today, marked), marked),
+    earningDates: dates,
+    ...(reward.kind === 'continuous' && { lastWeekEarned: lastWeekEarned(config, potEntries, today) }),
   };
 }

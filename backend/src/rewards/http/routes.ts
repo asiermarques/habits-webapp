@@ -7,6 +7,7 @@ import {
   listRewardsQuerySchema,
   markTransferSchema,
   settleRewardsSchema,
+  switchToContinuousSchema,
   updateRewardSchema,
 } from './schemas.js';
 import { listActiveRewardsWithPot, listRewardHistory } from '../queries/listRewardsWithPot.js';
@@ -50,6 +51,13 @@ export function createRewardsRouter(rewardRepo: RewardRepository): Router {
     const { userId, weekStart, today } = validateBody(req, markTransferSchema);
     const prompt = rewardRepo.markTransferred(id, userId, weekStart, today);
     res.status(201).json({ ...prompt, transferred: true });
+  });
+
+  // Priced -> continuous: closes the Priced Reward and starts a Continuous one.
+  router.post('/:id/switch-to-continuous', (req, res) => {
+    const id = Number(req.params.id);
+    const { userId, today, tariff } = validateBody(req, switchToContinuousSchema);
+    res.status(201).json(rewardRepo.switchToContinuous(id, userId, tariff, today));
   });
 
   router.post('/:id/abandon', (req, res) => {

@@ -33,6 +33,7 @@ export function CreateRewardDialog({ habit, onClose }: CreateRewardDialogProps) 
         </DialogHeader>
         {habit && (
           <RewardForm
+            kindChoice
             submitLabel={t('rewards.form.submit')}
             pending={createReward.isPending}
             onCancel={onClose}

@@ -26,7 +26,7 @@ export function TransferPrompts({ rewardId, prompts, currency, disabled }: Trans
   if (unmarked.length === 0) return null;
 
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-1.5">
       {unmarked.map((prompt) => {
         const week = formatDate(prompt.weekStart);
         return (
@@ -39,7 +39,8 @@ export function TransferPrompts({ rewardId, prompts, currency, disabled }: Trans
             </span>
             <Button
               size="sm"
-              variant="ghost"
+              variant="outline"
+              className="h-8 bg-card shadow-none hover:border-moss/40 hover:bg-moss-tint hover:text-moss-deep"
               disabled={disabled || mark.isPending}
               aria-label={t('rewards.prompt.mark.aria', { date: week })}
               onClick={() => mark.mutate({ rewardId, weekStart: prompt.weekStart })}

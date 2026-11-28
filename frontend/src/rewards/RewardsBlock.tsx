@@ -1,107 +1,95 @@
-import { firstWeekMinimum } from '@habitsapp/shared/pot';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { ArrowRight } from 'lucide-react';
+import type { ActiveReward } from '@habitsapp/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePendingEntries, usePendingOps } from '@/entries/queries';
+import { useHabitDefinitionsQuery } from '@/habits/queries';
 import { useUserContext } from '@/users/UserContext';
 import { useSettingsQuery } from '@/settings/queries';
-import { formatCurrency } from '@/lib/currency';
 import { t } from '@/lib/i18n';
 import { todayIso } from '@/entries/date';
-import { overlayPendingPot, totalToMove, totalTransferred } from './pendingOverlay';
-import { TransferPrompts } from './TransferPrompts';
+import { overlayPendingPot } from './pendingOverlay';
+import { EditRewardDialog } from './EditRewardDialog';
+import { RewardCard } from './RewardCard';
 import { settleRewards, useRewardsQuery } from './queries';
 
-// Home block above the weekly chart: each active Reward as progress toward its
-// price, always as money. The Pot is 0 until accrual lands (US-002).
+// Home block right under the hero: each active Reward as a card with its Pot,
+// always as money, and the week that is earning now. With no Reward yet, a
+// quiet invitation to give a positive habit one.
 export function RewardsBlock() {
   const { activeUser } = useUserContext();
-  const { data: rewards = [] } = useRewardsQuery(activeUser?.id ?? 0);
+  const userId = activeUser?.id ?? 0;
+  const { data: rewards = [] } = useRewardsQuery(userId);
+  const { data: habitsData } = useHabitDefinitionsQuery(userId);
   const { data: settings } = useSettingsQuery();
   const qc = useQueryClient();
   const today = todayIso();
-  const userId = activeUser?.id ?? 0;
   const pendingCreates = usePendingEntries(userId);
   const pendingOps = usePendingOps(userId);
+  const [rewardBeingEdited, setRewardBeingEdited] = useState<ActiveReward | null>(null);
+  const habits = Array.isArray(habitsData) ? habitsData : [];
 
   // A Pot capped at its price means a settlement reached it: ask the server to
   // record the achievement, which moves the Reward out of this block.
   const reachedKey = rewards
-    .filter((r) => r.pot >= r.price)
+    .filter((r) => r.kind === 'priced' && r.pot >= r.price)
     .map((r) => r.id)
     .join(',');
   useEffect(() => {
     if (reachedKey !== '' && userId > 0) void settleRewards(qc, userId, today);
   }, [reachedKey, userId, today, qc]);
 
-  if (rewards.length === 0) return null;
+  if (rewards.length === 0) {
+    if (!habits.some((h) => h.positive)) return null;
+    return (
+      <section className="space-y-3">
+        <SectionHeading />
+        <Link
+          to="/settings"
+          className="group block rounded-lg border border-dashed border-hairline bg-card/60 p-4 transition-colors hover:border-moss hover:bg-moss-tint/40"
+        >
+          <p className="font-display text-lg leading-snug">{t('rewards.invite.title')}</p>
+          <p className="mt-1 text-sm text-ink-soft">{t('rewards.invite.body')}</p>
+          <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-moss-deep">
+            {t('rewards.invite.cta')}
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </span>
+        </Link>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center gap-3">
-        <span className="eyebrow">{t('rewards.home.eyebrow')}</span>
-        <div className="h-px flex-1 bg-hairline" />
-      </div>
-      <ul className="space-y-2">
-        {rewards.map((reward) => {
-          // Queued offline Entries count optimistically; the server's figure is
-          // restored as soon as the queue drains.
-          const { pot, pending, prompts } = overlayPendingPot(reward, pendingCreates, pendingOps, today);
-          return (
-          <li
+      <SectionHeading />
+      <ul className="space-y-3">
+        {rewards.map((reward) => (
+          <RewardCard
             key={reward.id}
-            className="rounded-md border border-hairline bg-card px-3 py-2 tabular-nums"
-          >
-            <p>
-              {t('rewards.progress', {
-                name: reward.name,
-                pot: String(pot),
-                price: formatCurrency(reward.price, settings?.currency),
-              })}
-            </p>
-            {totalToMove(prompts) > 0 && (
-              <p className="text-sm font-medium tabular-nums">
-                {t('rewards.pendingToMove', {
-                  amount: formatCurrency(totalToMove(prompts), settings?.currency),
-                })}
-              </p>
-            )}
-            {totalTransferred(prompts) > 0 && (
-              <p className="text-xs text-ink-soft tabular-nums">
-                {t('rewards.transferred', {
-                  amount: formatCurrency(totalTransferred(prompts), settings?.currency),
-                })}
-              </p>
-            )}
-            <TransferPrompts
-              rewardId={reward.id}
-              prompts={prompts}
-              currency={settings?.currency}
-              disabled={pending}
-            />
-            {pending && <p className="text-xs text-ink-soft">{t('rewards.pendingHint')}</p>}
-            {isInPartialFirstWeek(reward.startDate, today) && (
-              <p className="text-xs text-ink-soft">
-                {t('rewards.firstWeekMinimum', { days: String(firstWeekMinimum(reward.startDate)) })}
-              </p>
-            )}
-          </li>
-          );
-        })}
+            reward={reward}
+            // Queued offline Entries count optimistically; the server's figure
+            // is restored as soon as the queue drains.
+            overlaid={overlayPendingPot(reward, pendingCreates, pendingOps, today)}
+            habit={habits.find((h) => h.id === reward.habitDefinitionId)}
+            currency={settings?.currency}
+            today={today}
+            onEdit={() => setRewardBeingEdited(reward)}
+          />
+        ))}
       </ul>
       <p className="text-xs text-ink-soft">{t('rewards.settlesMonday')}</p>
+      <EditRewardDialog reward={rewardBeingEdited} onClose={() => setRewardBeingEdited(null)} />
     </section>
   );
 }
 
-// True while `today` is still inside the week the Reward started in, and that
-// week is a partial one (the Reward did not start on a Monday).
-function isInPartialFirstWeek(startDate: string, today: string): boolean {
-  const start = new Date(`${startDate}T00:00:00Z`);
-  const isMonday = start.getUTCDay() === 1;
-  if (isMonday) return false;
-  const daysToNextMonday = (8 - start.getUTCDay()) % 7 || 7;
-  const nextMonday = new Date(start.getTime() + daysToNextMonday * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-  return today < nextMonday;
+function SectionHeading() {
+  return (
+    <div className="flex items-baseline gap-3">
+      <span className="eyebrow">{t('rewards.home.eyebrow')}</span>
+      <div className="h-px flex-1 bg-hairline" />
+      <h2 className="font-display text-2xl tracking-tight">{t('rewards.home.title')}</h2>
+    </div>
+  );
 }

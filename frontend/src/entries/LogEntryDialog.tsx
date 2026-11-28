@@ -21,10 +21,15 @@ import { t } from '@/lib/i18n';
 import { EntryForm } from './EntryForm';
 import { useCreateEntry, useUpdateEntry } from './queries';
 
-type DialogState = { kind: 'closed' } | { kind: 'log' } | { kind: 'edit'; entry: Entry };
+type DialogState =
+  | { kind: 'closed' }
+  | { kind: 'log'; habitDefinitionId?: number }
+  | { kind: 'edit'; entry: Entry };
 
 type LogEntryDialogContextValue = {
   openLog: () => void;
+  // Opens the log form with this habit already chosen (e.g. from its Reward).
+  openLogFor: (habitDefinitionId: number) => void;
   openEdit: (entry: Entry) => void;
   close: () => void;
 };
@@ -42,11 +47,15 @@ export function LogEntryDialogProvider({ children }: { children: ReactNode }) {
 
   const close = useCallback(() => setState({ kind: 'closed' }), []);
   const openLog = useCallback(() => setState({ kind: 'log' }), []);
+  const openLogFor = useCallback(
+    (habitDefinitionId: number) => setState({ kind: 'log', habitDefinitionId }),
+    [],
+  );
   const openEdit = useCallback((entry: Entry) => setState({ kind: 'edit', entry }), []);
 
   const value = useMemo<LogEntryDialogContextValue>(
-    () => ({ openLog, openEdit, close }),
-    [openLog, openEdit, close],
+    () => ({ openLog, openLogFor, openEdit, close }),
+    [openLog, openLogFor, openEdit, close],
   );
 
   return (
@@ -68,6 +77,7 @@ export function LogEntryDialogProvider({ children }: { children: ReactNode }) {
           {state.kind === 'log' && activeUser && (
             <EntryForm
               habits={habits}
+              defaultHabitId={state.habitDefinitionId}
               currency={currency}
               pending={createEntry.isPending}
               onSubmit={(values) => {

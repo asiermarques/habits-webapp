@@ -23,7 +23,7 @@ export function RewardHistorySection() {
           <li key={reward.id} className="space-y-1 px-3 py-2">
             <div className="flex items-center justify-between gap-3">
               <span className="min-w-0">
-                <span className="block truncate">{reward.name}</span>
+                <span className="block truncate">{reward.kind === 'continuous' ? t('rewards.continuous') : reward.name}</span>
                 <span className="text-xs text-ink-soft">
                   {reward.status === 'abandoned'
                     ? t('rewards.history.abandoned')

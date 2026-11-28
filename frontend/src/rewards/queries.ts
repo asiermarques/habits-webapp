@@ -43,13 +43,23 @@ export function useUpdateReward(userId: number) {
       ...fields
     }: {
       id: number;
-      name: string;
-      price: number;
-      tariff: number;
-    }) =>
+    } & ({ name: string; price: number; tariff: number } | { tariff: number })) =>
       apiFetch<Reward>(`/rewards/${id}`, {
         method: 'PUT',
         body: { userId, today: todayIso(), ...fields },
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rewards'] }),
+  });
+}
+
+// Priced -> continuous: closes the Priced Reward and starts a Continuous one.
+export function useSwitchToContinuous(userId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, tariff }: { id: number; tariff: number }) =>
+      apiFetch<Reward>(`/rewards/${id}/switch-to-continuous`, {
+        method: 'POST',
+        body: { userId, today: todayIso(), tariff },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['rewards'] }),
   });

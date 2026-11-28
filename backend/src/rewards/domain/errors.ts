@@ -58,3 +58,15 @@ export class NoTransferDueError extends ValidationError {
     super('no transfer is due for that week');
   }
 }
+
+export class ContinuousPricingIncompleteError extends ValidationError {
+  constructor() {
+    super('give a continuous reward both a name and a price, or neither');
+  }
+}
+
+export class NotAPricedRewardError extends ValidationError {
+  constructor() {
+    super('only a reward with a price can be switched to a continuous reward');
+  }
+}

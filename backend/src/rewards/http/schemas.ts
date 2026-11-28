@@ -15,24 +15,45 @@ export const listRewardsQuerySchema = z.object({
     .transform((v) => v ?? new Date().toISOString().slice(0, 10)),
 });
 
-export const createRewardSchema = z.object({
-  userId: z.number({ error: requiredError('userId is required') }).int(),
-  habitDefinitionId: z.number({ error: requiredError('habitDefinitionId is required') }).int(),
-  name: z
-    .string({ error: requiredError('name is required') })
-    .trim()
-    .min(1, 'name is required')
-    .max(MAX_NAME_LENGTH, `name must be ${MAX_NAME_LENGTH} characters or fewer`),
-  price: z
-    .number({ error: requiredError('price is required') })
-    .positive('price must be greater than 0'),
-  tariff: z
-    .number({ error: requiredError('tariff is required') })
-    .positive('tariff must be greater than 0'),
-  startDate: z
-    .string({ error: requiredError('startDate is required') })
-    .regex(ISO_DATE_RE, 'startDate must be YYYY-MM-DD'),
-});
+const userIdField = z.number({ error: requiredError('userId is required') }).int();
+const habitField = z.number({ error: requiredError('habitDefinitionId is required') }).int();
+const tariffField = z
+  .number({ error: requiredError('tariff is required') })
+  .positive('tariff must be greater than 0');
+const startDateField = z
+  .string({ error: requiredError('startDate is required') })
+  .regex(ISO_DATE_RE, 'startDate must be YYYY-MM-DD');
+
+// `kind` discriminates the two Reward kinds. It defaults to 'priced' so callers
+// that predate the Continuous Reward keep working.
+export const createRewardSchema = z.preprocess(
+  (body) =>
+    typeof body === 'object' && body !== null && !('kind' in body) ? { ...body, kind: 'priced' } : body,
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('priced'),
+      userId: userIdField,
+      habitDefinitionId: habitField,
+      name: z
+        .string({ error: requiredError('name is required') })
+        .trim()
+        .min(1, 'name is required')
+        .max(MAX_NAME_LENGTH, `name must be ${MAX_NAME_LENGTH} characters or fewer`),
+      price: z
+        .number({ error: requiredError('price is required') })
+        .positive('price must be greater than 0'),
+      tariff: tariffField,
+      startDate: startDateField,
+    }),
+    z.object({
+      kind: z.literal('continuous'),
+      userId: userIdField,
+      habitDefinitionId: habitField,
+      tariff: tariffField,
+      startDate: startDateField,
+    }),
+  ]),
+);
 
 export const historyQuerySchema = z.object({
   userId: z.coerce.number({ error: 'userId is required' }).int(),
@@ -79,4 +100,10 @@ export const markTransferSchema = z.object({
     .string({ error: requiredError('weekStart is required') })
     .regex(ISO_DATE_RE, 'weekStart must be YYYY-MM-DD'),
   today: todaySchema,
+});
+
+export const switchToContinuousSchema = z.object({
+  userId: z.number({ error: requiredError('userId is required') }).int(),
+  today: todaySchema,
+  tariff: tariffField,
 });

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { integer, primaryKey, sqliteTable, text, real } from 'drizzle-orm/sqlite-core';
+import { check, integer, primaryKey, sqliteTable, text, real } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -136,8 +136,10 @@ export const rewards = sqliteTable('rewards', {
   habitDefinitionId: integer('habit_definition_id').references(() => habitDefinitions.id, {
     onDelete: 'set null',
   }),
-  name: text('name').notNull(),
-  price: real('price').notNull(),
+  // 'priced' has a name and a price; 'continuous' has neither (ADR 0006).
+  kind: text('kind', { enum: ['priced', 'continuous'] }).notNull().default('priced'),
+  name: text('name'),
+  price: real('price'),
   tariff: real('tariff').notNull(),
   status: text('status', { enum: ['active', 'achieved', 'abandoned'] })
     .notNull()
@@ -159,7 +161,12 @@ export const rewards = sqliteTable('rewards', {
   createdAt: text('created_at')
     .notNull()
     .default(sql`(CURRENT_TIMESTAMP)`),
-});
+}, (t) => [
+  check(
+    'rewards_kind_shape',
+    sql`(${t.kind} = 'priced' AND ${t.name} IS NOT NULL AND ${t.price} IS NOT NULL) OR (${t.kind} = 'continuous' AND ${t.name} IS NULL AND ${t.price} IS NULL)`,
+  ),
+]);
 
 // Tariffs a Reward used to have. A row says "weeks starting before `untilWeek`
 // (a Monday) were earned at `tariff`", so a Tariff edit never rewrites settled

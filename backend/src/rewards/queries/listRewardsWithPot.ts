@@ -2,10 +2,11 @@
 // are derived from Entries on every read (ADR 0005, BR-004). One pair of reads
 // for every Reward of the User, not one per Reward.
 import { and, desc, eq, gte, inArray } from 'drizzle-orm';
-import type { ActiveReward, RewardHistoryItem, TransferPromptStatus } from '@habitsapp/shared';
+import type { ActiveReward, Reward, RewardHistoryItem, TransferPromptStatus } from '@habitsapp/shared';
 import {
   computePot,
   isInAccrualWindow,
+  lastWeekEarned,
   transferPrompts,
   withTransfers,
   type PotEntry,
@@ -24,22 +25,25 @@ import { cappedPot } from '../domain/Reward.js';
 
 type Client = typeof db | Tx;
 
-function toReward(row: DbReward) {
-  return {
+// The CHECK constraint guarantees a priced row has both name and price.
+export function toReward(row: DbReward): Reward {
+  const base = {
     id: row.id,
     userId: row.userId,
     habitDefinitionId: row.habitDefinitionId,
-    name: row.name,
-    price: row.price,
     tariff: row.tariff,
     status: row.status,
     startDate: row.startDate,
     createdAt: row.createdAt,
   };
+  return row.kind === 'continuous'
+    ? { ...base, kind: 'continuous' }
+    : { ...base, kind: 'priced', name: row.name!, price: row.price! };
 }
 
 type Derived = {
   derived: number;
+  lastWeekEarned: number;
   earningDates: string[];
   previousTariffs: { until: string; tariff: number }[];
   prompts: TransferPromptStatus[];
@@ -119,12 +123,13 @@ function deriveRewards(
       // Floored at what was already moved, so achievement, abandonment and the
       // displayed Pot all agree on one figure.
       derived: Math.max(computePot(config, habitEntries, today), transferred),
+      lastWeekEarned: lastWeekEarned(config, habitEntries, today),
       earningDates: habitEntries
         .filter((e) => e.date >= r.startDate && isInAccrualWindow(e))
         .map((e) => e.date),
       previousTariffs,
       prompts: withTransfers(
-        transferPrompts(config, habitEntries, today),
+        transferPrompts(config, habitEntries, today, transfersByReward.get(r.id) ?? []),
         transfersByReward.get(r.id) ?? [],
       ),
     });
@@ -150,9 +155,14 @@ export function listActiveRewardsWithPot(
     .all();
   const derived = deriveRewards(client, userId, rows, () => today);
 
-  return rows.map((r) => {
+  return rows.map((r): ActiveRewardPot => {
     const d = derived.get(r.id)!;
-    return { ...toReward(r), ...d, pot: cappedPot(d.derived, r.price) };
+    const { lastWeekEarned: lastWeek, ...rest } = d;
+    const pot = cappedPot(d.derived, r.price);
+    const reward = toReward(r);
+    return reward.kind === 'continuous'
+      ? { ...reward, ...rest, pot, lastWeekEarned: lastWeek }
+      : { ...reward, ...rest, pot };
   });
 }
 
@@ -178,7 +188,7 @@ export function listRewardHistory(userId: number, today: string): RewardHistoryI
 
   return found.map(({ reward: r, currentHabitName }) => ({
     ...toReward(r),
-    pot: r.finalPot ?? r.price,
+    pot: r.finalPot ?? r.price ?? 0,
     habitName: currentHabitName ?? r.habitName,
     prompts: derived.get(r.id)!.prompts,
   }));

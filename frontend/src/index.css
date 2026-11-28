@@ -146,3 +146,19 @@
 @utility rise {
   animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+
+/* Entrance only: a progress fill grows from its start edge once, when the page
+   arrives. State changes afterwards transition width, never transform. */
+@keyframes fill-in {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+@utility fill-in {
+  transform-origin: left center;
+  animation: fill-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .fill-in { animation: none; }
+}

@@ -18,6 +18,7 @@ const achieved: RewardHistoryItem = {
   id: 4,
   userId: 1,
   habitDefinitionId: 1,
+  kind: 'priced',
   name: 'New trainers',
   price: 120,
   tariff: 3,
@@ -158,5 +159,40 @@ describe('RewardHistorySection', () => {
       expect(apiFetchMock).toHaveBeenCalledWith(expect.stringContaining('/rewards/history?userId=1&today=')),
     );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('labels a Continuous Reward with the total it earned and keeps its pending prompts markable', async () => {
+    mockApi([
+      {
+        id: 9,
+        userId: 1,
+        habitDefinitionId: 1,
+        kind: 'continuous',
+        tariff: 3,
+        status: 'abandoned',
+        startDate: '2026-10-05',
+        pot: 42,
+        habitName: 'Running',
+        prompts: [
+          { weekStart: '2026-11-09', amount: 30, transferred: true },
+          { weekStart: '2026-11-16', amount: 12, transferred: false },
+        ],
+        createdAt: '',
+      },
+    ]);
+
+    render(
+      <TestProviders>
+        <RewardHistorySection />
+      </TestProviders>,
+    );
+
+    expect(await screen.findByText('Continuous reward')).toBeInTheDocument();
+    expect(screen.getByText('Abandoned · Running')).toBeInTheDocument();
+    expect(screen.getByText('42 EUR')).toBeInTheDocument();
+    expect(screen.getByText('Pending to move: 12 EUR')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: `Mark as transferred, week of ${formatDate('2026-11-16')}` }),
+    ).toBeInTheDocument();
   });
 });

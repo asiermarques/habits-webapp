@@ -4,6 +4,8 @@ import {
   NoTransferDueError,
   TransferAlreadyMarkedError,
   NegativeHabitRewardError,
+  ContinuousPricingIncompleteError,
+  NotAPricedRewardError,
   RewardForbiddenError,
   RewardNotActiveError,
 } from './errors.js';
@@ -21,10 +23,11 @@ export function assertCanAttachReward(habit: RewardHabit, activeRewardsOnHabit: 
   if (activeRewardsOnHabit > 0) throw new ActiveRewardExistsError();
 }
 
-// The Pot never exceeds the price (ADR 0005): the settlement that reaches the
-// price is capped there, and that same settlement achieves the Reward.
-export function cappedPot(derivedPot: number, price: number): number {
-  return Math.min(price, derivedPot);
+// The Pot of a Priced Reward never exceeds its price (ADR 0005): the settlement
+// that reaches the price is capped there, and that same settlement achieves the
+// Reward. A Continuous Reward has no price (`null`) and is never capped.
+export function cappedPot(derivedPot: number, price: number | null): number {
+  return price === null ? derivedPot : Math.min(price, derivedPot);
 }
 
 export function hasReachedPrice(derivedPot: number, price: number): boolean {
@@ -40,29 +43,66 @@ export function assertCanChange(reward: { userId: number; status: RewardStatus }
 export type RewardPatch = { name?: string; price?: number; tariff?: number };
 
 export type RewardEditPlan = {
-  name: string;
-  price: number;
+  kind: 'priced' | 'continuous';
+  name: string | null;
+  price: number | null;
   tariff: number;
   tariffChanged: boolean;
-  // Set when the new price is at or below the Pot: the Reward is achieved
-  // immediately, with the Pot capped at the new price.
+  // Set when a price is given and the Pot is at or above it: the Reward is
+  // achieved immediately, with the Pot capped at that price.
   achieved: boolean;
 };
 
+type EditableReward = {
+  kind: 'priced' | 'continuous';
+  name: string | null;
+  price: number | null;
+  tariff: number;
+};
+
+// What an edit does to a Reward (ADR 0006). A Priced Reward takes any of name,
+// price and Tariff. A Continuous Reward takes a Tariff; giving it a name *and* a
+// price turns the same Reward into a Priced one, and either alone is invalid.
 export function planRewardEdit(
-  reward: { name: string; price: number; tariff: number },
+  reward: EditableReward,
   patch: RewardPatch,
   derivedPot: number,
 ): RewardEditPlan {
-  const price = patch.price ?? reward.price;
   const tariff = patch.tariff ?? reward.tariff;
+  const tariffChanged = tariff !== reward.tariff;
+
+  if (reward.kind === 'continuous') {
+    if ((patch.name === undefined) !== (patch.price === undefined)) {
+      throw new ContinuousPricingIncompleteError();
+    }
+    if (patch.name !== undefined && patch.price !== undefined) {
+      return {
+        kind: 'priced',
+        name: patch.name,
+        price: patch.price,
+        tariff,
+        tariffChanged,
+        achieved: hasReachedPrice(derivedPot, patch.price),
+      };
+    }
+    return { kind: 'continuous', name: null, price: null, tariff, tariffChanged, achieved: false };
+  }
+
+  const price = patch.price ?? reward.price!;
   return {
+    kind: 'priced',
     name: patch.name ?? reward.name,
     price,
     tariff,
-    tariffChanged: tariff !== reward.tariff,
+    tariffChanged,
     achieved: hasReachedPrice(derivedPot, price),
   };
+}
+
+// Switching a Priced Reward to a Continuous one only makes sense for a Priced
+// Reward, and the new Reward needs a positive Tariff.
+export function assertCanSwitchToContinuous(reward: { kind: 'priced' | 'continuous' }): void {
+  if (reward.kind !== 'priced') throw new NotAPricedRewardError();
 }
 
 // Only the owner may mark a transfer, and a Reward of any status can have them:

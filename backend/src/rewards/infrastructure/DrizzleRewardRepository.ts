@@ -6,6 +6,7 @@ import { weekStartOf } from '@habitsapp/shared/pot';
 import {
   assertCanAttachReward,
   assertCanChange,
+  assertCanSwitchToContinuous,
   assertOwner,
   cappedPot,
   hasReachedPrice,
@@ -14,7 +15,7 @@ import {
   type Reward,
   type RewardPatch,
 } from '../domain/Reward.js';
-import { listActiveRewardsWithPot, promptsOfReward } from '../queries/listRewardsWithPot.js';
+import { listActiveRewardsWithPot, promptsOfReward, toReward } from '../queries/listRewardsWithPot.js';
 import {
   RewardHabitForbiddenError,
   RewardHabitNotFoundError,
@@ -26,20 +27,6 @@ import type {
   InsertRewardInput,
   RewardRepository,
 } from '../domain/RewardRepository.js';
-
-function toReward(row: DbReward): Reward {
-  return {
-    id: row.id,
-    userId: row.userId,
-    habitDefinitionId: row.habitDefinitionId,
-    name: row.name,
-    price: row.price,
-    tariff: row.tariff,
-    status: row.status,
-    startDate: row.startDate,
-    createdAt: row.createdAt,
-  };
-}
 
 export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPort {
   constructor(private readonly habits: HabitLookup) {}
@@ -84,6 +71,7 @@ export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPo
       const updated = tx
         .update(rewards)
         .set({
+          kind: plan.kind,
           name: plan.name,
           price: plan.price,
           tariff: plan.tariff,
@@ -110,7 +98,7 @@ export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPo
         .update(rewards)
         .set({
           status: 'abandoned',
-          finalPot: cappedPot(current.derived, current.price),
+          finalPot: cappedPot(current.derived, current.kind === 'priced' ? current.price : null),
           closedOn: today,
         })
         .where(eq(rewards.id, id))
@@ -118,6 +106,44 @@ export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPo
         .get();
       bumpDataVersion(tx, userScope(userId));
       return toReward(updated);
+    });
+  }
+
+  switchToContinuous(id: number, userId: number, tariff: number, today: string): Reward {
+    return db.transaction((tx) => {
+      const row = this.loadOwned(tx, id, userId);
+      assertCanSwitchToContinuous(row);
+      const current = listActiveRewardsWithPot(userId, today, tx).find((r) => r.id === id)!;
+
+      // A Pot that already reached the price but was not yet recorded closes as
+      // achieved (capped at the price), not abandoned (ADR 0006, OQ-001).
+      const reached = current.kind === 'priced' && hasReachedPrice(current.derived, current.price);
+      tx.update(rewards)
+        .set(
+          reached
+            ? { status: 'achieved', finalPot: row.price!, closedOn: today }
+            : {
+                status: 'abandoned',
+                finalPot: cappedPot(current.derived, row.price),
+                closedOn: today,
+              },
+        )
+        .where(eq(rewards.id, id))
+        .run();
+
+      const inserted = tx
+        .insert(rewards)
+        .values({
+          kind: 'continuous',
+          userId,
+          habitDefinitionId: row.habitDefinitionId!,
+          tariff,
+          startDate: today,
+        })
+        .returning()
+        .get();
+      bumpDataVersion(tx, userScope(userId));
+      return toReward(inserted);
     });
   }
 
@@ -139,7 +165,7 @@ export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPo
     tx.update(rewards)
       .set({
         status: 'abandoned',
-        finalPot: cappedPot(current.derived, current.price),
+        finalPot: cappedPot(current.derived, current.kind === 'priced' ? current.price : null),
         closedOn: today,
         ...(options.keepHabitName && { habitName: habit.name }),
       })
@@ -173,11 +199,13 @@ export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPo
   settleAchieved(userId: number, today: string): number[] {
     return db.transaction((tx) => {
       const active = listActiveRewardsWithPot(userId, today, tx);
-      const reached = active.filter((r) => hasReachedPrice(r.derived, r.price)).map((r) => r.id);
+      // A Continuous Reward has no price and is never achieved.
+      const priced = active.filter((r) => r.kind === 'priced');
+      const reached = priced.filter((r) => hasReachedPrice(r.derived, r.price)).map((r) => r.id);
       if (reached.length === 0) return [];
 
       // An achieved Reward ends at its price: the Pot is capped there.
-      for (const r of active.filter((a) => reached.includes(a.id))) {
+      for (const r of priced.filter((a) => reached.includes(a.id))) {
         tx.update(rewards)
           .set({ status: 'achieved', finalPot: r.price, closedOn: today })
           .where(eq(rewards.id, r.id))

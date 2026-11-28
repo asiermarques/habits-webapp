@@ -310,37 +310,46 @@ import type { TransferPrompt, TransferPromptStatus } from './pot.js';
 export type { TransferPrompt, TransferPromptStatus };
 
 // --- Rewards ---
-// A Reward answers "what is this habit for?": a named thing with a price that
-// a single positive Habit Definition accrues money toward (ADR 0005). Money
-// amounts are in the global Currency.
+// A Reward is what a single positive Habit Definition accrues money toward
+// (ADR 0005, ADR 0006). A Priced Reward answers "what is this habit for?" with a
+// named thing and a price; a Continuous Reward has only a Tariff, no name and no
+// price, and is never achieved. Money amounts are in the global Currency.
 export type RewardStatus = 'active' | 'achieved' | 'abandoned';
+export type RewardKind = 'priced' | 'continuous';
 
-export type Reward = {
+type RewardBase = {
   id: number;
   userId: number;
   habitDefinitionId: number | null;
-  name: string;
-  price: number;
   tariff: number;
   status: RewardStatus;
   startDate: string; // YYYY-MM-DD, the User's local creation day
   createdAt: string;
 };
 
+export type PricedReward = RewardBase & { kind: 'priced'; name: string; price: number };
+export type ContinuousReward = RewardBase & { kind: 'continuous' };
+export type Reward = PricedReward | ContinuousReward;
+
 // A Reward as listed: `pot` is the derived money accrued so far, in the global
-// Currency, windowed against the User's local `today`.
+// Currency, windowed against the User's local `today`. For a Continuous Reward
+// it is the total it has earned, uncapped.
 export type RewardWithPot = Reward & { pot: number };
 
-// An active Reward as listed. Besides the derived `pot`, it carries what a
-// client needs to recompute the Pot with its own pending offline Entry changes
-// applied (BR-007): the dates of the Entries inside the Accrual Window (one per
-// Entry) and the Tariffs it used to have.
-export type ActiveReward = RewardWithPot & {
+// What an active Reward carries besides the derived `pot`: what a client needs
+// to recompute the Pot with its own pending offline Entry changes applied
+// (BR-007): the dates of the Entries inside the Accrual Window (one per Entry)
+// and the Tariffs it used to have.
+type ActiveRewardExtras = {
   earningDates: string[];
   previousTariffs: { until: string; tariff: number }[];
   prompts: TransferPromptStatus[];
 };
 
+export type ActivePricedReward = PricedReward & { pot: number } & ActiveRewardExtras;
+// `lastWeekEarned` is what the most recently settled Earning Week earned.
+export type ActiveContinuousReward = ContinuousReward & { pot: number; lastWeekEarned: number } & ActiveRewardExtras;
+export type ActiveReward = ActivePricedReward | ActiveContinuousReward;
 
 // An entry of the Reward history. `habitName` says what the Reward was for; it
 // is null only when the habit was deleted before the name could be kept.
@@ -349,11 +358,20 @@ export type RewardHistoryItem = RewardWithPot & {
   prompts: TransferPromptStatus[];
 };
 
-export type CreateRewardInput = {
-  userId: number;
-  habitDefinitionId: number;
-  name: string;
-  price: number;
-  tariff: number;
-  startDate: string; // YYYY-MM-DD, the User's local today
-};
+export type CreateRewardInput =
+  | {
+      kind: 'priced';
+      userId: number;
+      habitDefinitionId: number;
+      name: string;
+      price: number;
+      tariff: number;
+      startDate: string; // YYYY-MM-DD, the User's local today
+    }
+  | {
+      kind: 'continuous';
+      userId: number;
+      habitDefinitionId: number;
+      tariff: number;
+      startDate: string;
+    };

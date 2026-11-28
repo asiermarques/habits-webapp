@@ -90,7 +90,7 @@ describe('Rewards API', () => {
 
       expect(res.status).toBe(201);
       const list = (await request(app).get(`/api/rewards?userId=${user.id}`)).body as Reward[];
-      expect(list.map((r) => r.name).sort()).toEqual(['New book', 'New trainers']);
+      expect(list.map((r) => (r as { name?: string }).name).sort()).toEqual(['New book', 'New trainers']);
     });
 
     it('rejects another User’s Habit Definition with 403', async () => {
@@ -156,7 +156,7 @@ describe('Rewards API', () => {
 
       const list = (await request(app).get(`/api/rewards?userId=${alice.id}`)).body as Reward[];
 
-      expect(list.map((r) => r.name)).toEqual(['New trainers']);
+      expect(list.map((r) => (r as { name?: string }).name)).toEqual(['New trainers']);
     });
   });
 
@@ -730,7 +730,7 @@ describe('Rewards API', () => {
 
       await request(app).put(`/api/habit-definitions/${reading.id}`).send({ positive: false });
 
-      expect((await active(user.id)).map((r) => r.name)).toEqual(['Shoes']);
+      expect((await active(user.id)).map((r) => (r as { name?: string }).name)).toEqual(['Shoes']);
     });
 
     it('does not abandon a Reward when the habit delete is refused', async () => {

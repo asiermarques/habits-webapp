@@ -58,7 +58,7 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 
 ## Rewards
 
-> **Implemented.** See [ADR 0005](./adr/0005-per-habit-rewards-with-weekly-transfer.md) (which partially supersedes [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md)) and [`PRODUCT.md`](./PRODUCT.md). **Weekly Transfer Prompt** and **Pending to Move** are working names, pending a glossary decision (`/firefly:ubiquitous-language`). **Continuous Reward** and **Priced Reward** are planned, not implemented yet (requirement 002, [ADR 0006](./adr/0006-add-a-continuous-reward-kind-and-count-marked-transfers-first.md)).
+> **Implemented.** See [ADR 0005](./adr/0005-per-habit-rewards-with-weekly-transfer.md) (which partially supersedes [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md)) and [`PRODUCT.md`](./PRODUCT.md). **Weekly Transfer Prompt** and **Pending to Move** are working names, pending a glossary decision (`/firefly:ubiquitous-language`). **Continuous Reward** and **Priced Reward** are implemented (requirement 002, [ADR 0006](./adr/0006-add-a-continuous-reward-kind-and-count-marked-transfers-first.md)); in the UI the priced kind is offered as "Something to buy" / "Algo que comprar".
 
 | Term | Definition | Aliases to avoid |
 | ---- | ---------- | ---------------- |

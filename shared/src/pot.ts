@@ -117,23 +117,39 @@ export function computePot(
 export type TransferPrompt = { weekStart: string; amount: number };
 
 // The weekly transfer prompts of a Reward: for each settled Earning Week, the
-// amount the User should move into savings — exactly what that week earned,
-// except that the week which reaches the price is capped at what is left, and
-// nothing is asked for after it. Like the Pot, a pure derivation.
+// amount the User should move — exactly what that week earned. A Continuous
+// Reward (no price) is never capped. For a Reward with a price, the transfers
+// the User already marked consume the price first (ADR 0006), and the unmarked
+// weeks are then capped in week order against what is left; marked weeks are
+// never prompted again nor altered. Like the Pot, a pure derivation.
 export function transferPrompts(
-  reward: PotReward & { price: number },
+  reward: PotReward & { price?: number | null },
   entries: readonly PotEntry[],
   today: string,
+  marked: readonly TransferPrompt[] = [],
 ): TransferPrompt[] {
+  const markedWeeks = new Set(marked.map((m) => m.weekStart));
+  let remaining =
+    reward.price == null ? Infinity : reward.price - marked.reduce((sum, m) => sum + m.amount, 0);
   const prompts: TransferPrompt[] = [];
-  let accrued = 0;
   for (const week of settleWeeks(reward, entries, today)) {
-    const amount = Math.min(week.earned, reward.price - accrued);
+    if (markedWeeks.has(week.weekStart)) continue;
+    const amount = Math.min(week.earned, remaining);
     if (amount <= 0) continue;
     prompts.push({ weekStart: week.weekStart, amount });
-    accrued += amount;
+    remaining -= amount;
   }
   return prompts;
+}
+
+// What the most recently settled Earning Week earned (0 when it fell below the
+// minimum, or when no week has settled yet).
+export function lastWeekEarned(
+  reward: PotReward,
+  entries: readonly PotEntry[],
+  today: string,
+): number {
+  return settleWeeks(reward, entries, today).at(-1)?.earned ?? 0;
 }
 
 // A weekly prompt together with whether the User has marked it as transferred.
@@ -161,7 +177,72 @@ export function withTransfers(
 
 // The Pot a User sees: what the Entries derive, but never below what they have
 // already moved (BR-009 — correcting the log must not contradict money that
-// really left), and never above the price.
-export function flooredPot(derived: number, transferredTotal: number, price: number): number {
-  return Math.min(price, Math.max(derived, transferredTotal));
+// really left), and never above the price. A Continuous Reward has no price
+// (`null`), so its total is not capped.
+export function flooredPot(
+  derived: number,
+  transferredTotal: number,
+  price: number | null,
+): number {
+  const floored = Math.max(derived, transferredTotal);
+  return price === null ? floored : Math.min(price, floored);
+}
+
+// How a day of the current week stands for a Reward:
+// - `complete`: it has an Entry inside the Accrual Window
+// - `open`: it can still become complete (yesterday, today or a day still ahead)
+// - `closed`: it is past the Accrual Window without an Entry
+// - `inactive`: it is before the Reward's start date and can never count
+export type WeekDayState = 'complete' | 'open' | 'closed' | 'inactive';
+
+export type CurrentWeek = {
+  weekStart: string; // the Monday
+  days: { date: string; state: WeekDayState }[]; // Monday to Sunday
+  completeDays: number;
+  minimum: number;
+  openDays: number; // how many days can still become complete
+  earning: number; // what the week earns as it stands now (0 below the minimum)
+  tariff: number; // the Tariff this week settles with
+};
+
+// The week that contains `today`, which has not settled yet: what it would earn
+// if it settled as it stands, and how much room is left to reach its minimum.
+// Same rules as `settleWeeks`, so the Home preview never disagrees with the
+// Monday settlement.
+export function currentWeek(
+  reward: PotReward,
+  entries: readonly PotEntry[],
+  today: string,
+): CurrentWeek {
+  const weekStart = weekStartOf(today);
+  const yesterday = addDays(today, -1);
+  const completeDates = new Set<string>();
+  for (const e of entries) {
+    if (e.date >= reward.startDate && isInAccrualWindow(e)) completeDates.add(e.date);
+  }
+
+  const days: CurrentWeek['days'] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(weekStart, i);
+    let state: WeekDayState;
+    if (date < reward.startDate) state = 'inactive';
+    else if (completeDates.has(date)) state = 'complete';
+    else if (date >= yesterday) state = 'open';
+    else state = 'closed';
+    days.push({ date, state });
+  }
+
+  const completeDays = days.filter((d) => d.state === 'complete').length;
+  const minimum =
+    weekStart === weekStartOf(reward.startDate) ? firstWeekMinimum(reward.startDate) : FULL_WEEK_MINIMUM;
+  const tariff = tariffForWeek(reward, weekStart);
+  return {
+    weekStart,
+    days,
+    completeDays,
+    minimum,
+    openDays: days.filter((d) => d.state === 'open').length,
+    earning: completeDays >= minimum ? tariff * completeDays : 0,
+    tariff,
+  };
 }

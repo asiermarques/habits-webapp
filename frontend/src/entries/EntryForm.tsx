@@ -31,6 +31,8 @@ type FormValues = {
 type EntryFormProps = {
   habits: HabitDefinition[];
   initial?: Entry;
+  // The habit chosen when logging a new Entry; the first habit otherwise.
+  defaultHabitId?: number;
   pending?: boolean;
   currency?: CurrencyCode;
   onSubmit: (values: FormValues) => void;
@@ -55,14 +57,14 @@ function isDataValid(type: HabitDefinition['type'], data: EntryData): boolean {
   return true;
 }
 
-export function EntryForm({ habits, initial, pending = false, currency = 'EUR', onSubmit, onCancel }: EntryFormProps) {
+export function EntryForm({ habits, initial, defaultHabitId, pending = false, currency = 'EUR', onSubmit, onCancel }: EntryFormProps) {
   const sortedHabits = useMemo(
     () => [...habits].sort((a, b) => a.name.localeCompare(b.name)),
     [habits],
   );
 
   const [habitId, setHabitId] = useState<number>(
-    initial?.habitDefinitionId ?? sortedHabits[0]?.id ?? 0,
+    initial?.habitDefinitionId ?? defaultHabitId ?? sortedHabits[0]?.id ?? 0,
   );
   const [date, setDate] = useState<string>(initial?.date ?? todayIso());
   const selectedHabit = sortedHabits.find((h) => h.id === habitId);
