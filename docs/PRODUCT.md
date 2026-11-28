@@ -21,6 +21,7 @@ The visual identity is **"Quiet Discipline"** — an editorial, warm-paper aesth
 - **Language**: English or Spanish — shared across all users, default English. Drives UI strings and date/number formatting
 - **Currency**: curated dropdown (EUR, USD, GBP, JPY, CHF, CAD, AUD) — shared across all users, default EUR. Used for the "Cost spent" field on negative custom habits
 - **Habit definitions**: per-user list grouped by archetype. Add/edit/delete via modal. The "positive" toggle is only meaningful for Custom habits; the type selector is locked once entries exist. Each habit's color is user-selectable from a curated 8-color set; red (`#ef4444`) is reserved for Negative Habits and excluded from the Positive palette. If no color is chosen, the server auto-assigns (rotating palette for Positive, red for Negative). Color is always editable — it is never locked by entries.
+- **Routines**: per-user list, below the Habit Definitions. A **Routine** is a named set of at least two of the User's Positive Habits ("Morning": meditate, stretch, journal). Add/edit/delete via modal; the form offers only Positive Habits and keeps the submit disabled until two are chosen. A habit can be in several Routines. Deleting a Routine asks for confirmation and leaves its habits and Entries alone. A habit leaves every Routine by itself when it is deleted or when a Custom habit is switched to negative; a Routine left with fewer than two habits is deleted. Managing Routines needs a connection, like Habit Definitions. Routines are not categories and appear nowhere in Metrics
 - **Per-user seeding**: each new user starts with eight example habits (running, rowing, writing, reading, meat consuming, fast food consuming, cooking, social interactions), using rotating positive-palette colors (red is reserved for negative habits)
 - **Your data** area, shown only when an Active User is selected, groups data-egress and offline-store controls:
   - **Backup & restore**, collapsed behind a chevron toggle: **export** the active user's habit definitions and entries as a single JSON file, or **import** one back. Import merges — it adds definitions/entries that aren't already present and skips duplicates (a definition matching by name, an entry matching by habit + date), so re-importing the same file is safe. Colors round-trip; ids do not (entries reference their definition by name, so a backup restores cleanly into a different instance)
@@ -46,6 +47,8 @@ The button stays disabled until there is an active user **and** at least one hab
 - Recent entries list with infinite scroll (15 per page, newest first). Each row shows a habit-colored dot, the habit name, the archetype label, date, and logged data
 - A habit filter at the top — ordered by most active over the last 13 weeks — drives both the chart and the entries list
 
+- **Routines block**, under the Rewards block and only when the User has at least one Routine: each Routine as *Complete today* or *Not complete today*, with its habits listed as *Missing* or *Done*. A Routine is complete on a day when every one of its habits has an Entry dated that day, in any order (the Accrual Window plays no part here). Entries queued offline count at once (queued creates add, queued deletions remove) and the block says *"Includes changes not synced yet"*. Only today is shown, never a past day or a target
+
 ## Metrics
 
 - **Summary score cards** for the last 30 days: most-logged habit, least-logged habit (zero-entry habits can win this), total cost across negative habits, and number of active habits (with an "of N total" hint). Two cards per row on mobile, four on larger screens
@@ -66,7 +69,7 @@ The button stays disabled until there is an active user **and** at least one hab
 
 ## Rewards
 
-Each positive **Habit Definition** can carry a **Reward** of one of two kinds. A **Priced Reward** has a name, a price and a **Tariff** (the amount earned per **Complete Day**), all in the global **Currency**; it answers "what am I doing this habit for?". A **Continuous Reward** has only a Tariff (see "Continuous Reward" below). Rationale, rejected alternatives and trade-offs are in [ADR 0005](./adr/0005-per-habit-rewards-with-weekly-transfer.md), which partially supersedes [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md).
+Each positive **Habit Definition** — or each **Routine** (see "Routine Rewards" below) — can carry a **Reward** of one of two kinds. A **Priced Reward** has a name, a price and a **Tariff** (the amount earned per **Complete Day**), all in the global **Currency**; it answers "what am I doing this habit for?". A **Continuous Reward** has only a Tariff (see "Continuous Reward" below). Rationale, rejected alternatives and trade-offs are in [ADR 0005](./adr/0005-per-habit-rewards-with-weekly-transfer.md), which partially supersedes [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md).
 
 **Shipped:**
 
@@ -96,6 +99,16 @@ Each positive **Habit Definition** can carry a **Reward** of one of two kinds. A
 - A Reward has **no end date** and there is no cap on how many habits can have one. It is *active*, *achieved* or *abandoned*
 - Money moves manually: personal Revolut accounts have no transfer API, so the app can never move it for the User
 - The Pot is a **read model derived from Entries**, never stored accrual state, and is always shown as money
+
+**Routine Rewards** (requirement 003):
+
+- A Reward can belong to a **Routine** instead of a habit, of either kind (Priced or Continuous), created from the Routine's row in **Settings** (gift icon). It follows every rule above with one change: its **Complete Day** is a day on which **every** habit of the Routine has an Entry inside the Accrual Window. Days where the Routine was only partly done earn nothing; the 4-of-7 gate, partial first week, Monday settlement, floor, cap, Tariff history, weekly prompts and *Mark as transferred* are unchanged
+- **One Reward per habit.** A habit is covered by at most one active Reward, its own or a Routine's. Creating a Reward on a habit that is in a rewarded Routine, or on a Routine one of whose habits is already covered (by its own Reward or another rewarded Routine), is rejected naming the Reward in the way; the User abandons it first. A Routine has at most one active Reward
+- On **Home** the card is named after the Routine and has the same Pot, this-week track, pending to move and *Mark as transferred*. **Log today** opens the log form offering only the Routine's habits that have no Entry today, and disappears once all have one or today can no longer count. Entries queued offline update the Pot and the track using the same settlement rules, with the *"Includes changes not synced yet"* hint
+- The Routine row in Settings shows its Reward and opens the same Edit Reward dialog; edit, abandon and switching kind work as for a habit Reward (priced → continuous starts on the same Routine)
+- **Changing a rewarded Routine's habits** (adding, removing, or a habit leaving by itself) reaches only weeks that have not settled yet; settled weeks keep the habits they were judged with. The current week is judged with the new habits for all of its days. Adding a habit already covered by another active Reward is rejected
+- **Deleting a Routine abandons its active Reward** in the same change. The Reward stays in the history as *abandoned* with the Pot it had reached, still naming the Routine, and its pending transfers survive. A Routine that drops below two habits is deleted the same way
+- Routine completion is never shown in Metrics: Reward is not a goal
 
 Out of scope: planning, external calendar integration, automated money movement, recording where the money of a Continuous Reward went, and Rewards on Negative Habits.
 

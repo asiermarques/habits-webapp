@@ -42,6 +42,8 @@ export function useUpdateHabitDefinition(userId: number) {
       qc.invalidateQueries({ queryKey: habitDefinitionsKey(userId) });
       // A habit that turns negative abandons its Reward server-side.
       qc.invalidateQueries({ queryKey: ['rewards'] });
+      // A habit that is deleted or turns negative leaves its Routines.
+      qc.invalidateQueries({ queryKey: ['routines'] });
     },
   });
 }
@@ -55,6 +57,8 @@ export function useDeleteHabitDefinition(userId: number) {
       qc.invalidateQueries({ queryKey: habitDefinitionsKey(userId) });
       // Deleting a habit abandons its Reward server-side.
       qc.invalidateQueries({ queryKey: ['rewards'] });
+      // A habit that is deleted or turns negative leaves its Routines.
+      qc.invalidateQueries({ queryKey: ['routines'] });
     },
   });
 }

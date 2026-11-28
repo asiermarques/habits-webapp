@@ -9,6 +9,8 @@ import { createHabitDefinitionsRouter } from './habit-definitions/http/routes.js
 import { DrizzleHabitDefinitionRepository } from './habit-definitions/infrastructure/DrizzleHabitDefinitionRepository.js';
 import { createEntriesRouter } from './entries/http/routes.js';
 import { DrizzleEntryRepository } from './entries/infrastructure/DrizzleEntryRepository.js';
+import { createRoutinesRouter } from './routines/http/routes.js';
+import { DrizzleRoutineRepository } from './routines/infrastructure/DrizzleRoutineRepository.js';
 import { createRewardsRouter } from './rewards/http/routes.js';
 import { DrizzleRewardRepository } from './rewards/infrastructure/DrizzleRewardRepository.js';
 import { createMetricsRouter } from './metrics/http/routes.js';
@@ -48,10 +50,18 @@ export function createApp() {
   const entryRepo = new DrizzleEntryRepository();
   // The habit-definitions adapter abandons Rewards through an injected port, and
   // the Reward adapter reads habits through another — hence the late binding.
-  const rewardRepo: DrizzleRewardRepository = new DrizzleRewardRepository({
-    findById: (id) => habitRepo.findById(id),
-  });
-  const habitRepo = new DrizzleHabitDefinitionRepository(entryRepo, rewardRepo);
+  const rewardRepo: DrizzleRewardRepository = new DrizzleRewardRepository(
+    { findById: (id) => habitRepo.findById(id) },
+    {
+      findById: (id) => routineRepo.findById(id),
+      routineIdsContainingAny: (ids) => routineRepo.routineIdsContainingAny(ids),
+    },
+  );
+  const routineRepo: DrizzleRoutineRepository = new DrizzleRoutineRepository(
+    { findById: (id) => habitRepo.findById(id) },
+    rewardRepo,
+  );
+  const habitRepo = new DrizzleHabitDefinitionRepository(entryRepo, rewardRepo, routineRepo);
   const userRepo = new DrizzleUserRepository({ seedFor: (id) => habitRepo.seedFor(id) });
 
   // All data-bearing endpoints live under /api so they never collide with the
@@ -68,6 +78,7 @@ export function createApp() {
   api.use('/users', createUsersRouter(userRepo));
   api.use('/habit-definitions', createHabitDefinitionsRouter(habitRepo));
   api.use('/entries', createEntriesRouter(entryRepo));
+  api.use('/routines', createRoutinesRouter(routineRepo));
   api.use('/rewards', createRewardsRouter(rewardRepo));
   api.use('/metrics', createMetricsRouter());
   api.use('/export', createExportRouter());

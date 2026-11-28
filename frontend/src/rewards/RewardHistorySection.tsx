@@ -28,7 +28,7 @@ export function RewardHistorySection() {
                   {reward.status === 'abandoned'
                     ? t('rewards.history.abandoned')
                     : t('rewards.history.achieved')}
-                  {reward.habitName && ` · ${reward.habitName}`}
+                  {(reward.routineName ?? reward.habitName) && ` · ${reward.routineName ?? reward.habitName}`}
                 </span>
               </span>
               <span className="shrink-0 text-right tabular-nums">

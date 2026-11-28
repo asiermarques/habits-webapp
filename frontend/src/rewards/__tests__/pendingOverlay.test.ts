@@ -328,3 +328,101 @@ describe('overlayPendingPot for a Continuous Reward', () => {
     expect(overlayPendingPot(reward(), [], [], TODAY).lastWeekEarned).toBeUndefined();
   });
 });
+
+describe('overlayPendingPot for a Routine Reward', () => {
+  // The Routine needs habits 10 and 11. Week 16–22 settles on 2026-11-23 and the
+  // Routine was complete on 16, 17 and 18, so one more complete day reaches 4.
+  const MEMBERS = [10, 11];
+  const routineReward = (overrides: Partial<ActivePricedReward> = {}) =>
+    reward({
+      habitDefinitionId: null,
+      routineId: 5,
+      routine: { id: 5, name: 'Morning', habitDefinitionIds: MEMBERS, previousMembers: [] },
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'],
+      habitEarningDates: {
+        10: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'],
+        11: ['2026-11-16', '2026-11-17', '2026-11-18'],
+      },
+      ...overrides,
+    });
+
+  it('leaves the server figures alone when nothing is queued for a member', () => {
+    const result = overlayPendingPot(routineReward({ pot: 9 }), [pendingCreate({ habitDefinitionId: 99 })], [], TODAY);
+
+    expect(result).toMatchObject({ pot: 9, pending: false });
+  });
+
+  it('turns a day into a Routine Complete Day when the last missing habit is queued', () => {
+    const result = overlayPendingPot(
+      routineReward(),
+      [pendingCreate({ habitDefinitionId: 11, date: '2026-11-19' })],
+      [],
+      TODAY,
+    );
+
+    expect(result.pending).toBe(true);
+    expect(result.earningDates).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19']);
+    expect(result.pot).toBe(12); // 4 complete days x tariff 3
+  });
+
+  it('does not count a day while another member is still missing', () => {
+    const result = overlayPendingPot(
+      routineReward({ habitEarningDates: { 10: ['2026-11-16'], 11: [] }, earningDates: [] }),
+      [pendingCreate({ habitDefinitionId: 10, date: '2026-11-17' })],
+      [],
+      TODAY,
+    );
+
+    expect(result.earningDates).toEqual([]);
+    expect(result.pot).toBe(0);
+  });
+
+  it("removes a day when a member's only Entry for it has a queued deletion", () => {
+    const op: PendingEntryOp = {
+      kind: 'delete',
+      entryId: 50,
+      userId: 1,
+      habitDefinitionId: 11,
+      type: 'workout',
+      date: '2026-11-18',
+      data: { duration: 30 },
+    };
+
+    const result = overlayPendingPot(routineReward(), [], [op], TODAY);
+
+    expect(result.pending).toBe(true);
+    expect(result.earningDates).toEqual(['2026-11-16', '2026-11-17']);
+  });
+
+  it('judges earlier weeks with the members they settled with', () => {
+    // Before 2026-11-23 the Routine only needed habit 10: its Entries alone make days complete.
+    const result = overlayPendingPot(
+      routineReward({
+        routine: {
+          id: 5,
+          name: 'Morning',
+          habitDefinitionIds: [10, 11, 12],
+          previousMembers: [{ until: '2026-11-23', habitIds: [10] }],
+        },
+        habitEarningDates: { 10: ['2026-11-16'], 11: [], 12: [] },
+        earningDates: ['2026-11-16'],
+      }),
+      [pendingCreate({ habitDefinitionId: 10, date: '2026-11-17' })],
+      [],
+      TODAY,
+    );
+
+    expect(result.earningDates).toEqual(['2026-11-16', '2026-11-17']);
+  });
+
+  it('exposes the per-habit dates so a card can tell which habits are missing today', () => {
+    const result = overlayPendingPot(
+      routineReward(),
+      [pendingCreate({ habitDefinitionId: 11, date: '2026-11-19' })],
+      [],
+      TODAY,
+    );
+
+    expect(result.habitEarningDates?.[11]).toContain('2026-11-19');
+  });
+});

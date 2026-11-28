@@ -70,3 +70,29 @@ export class NotAPricedRewardError extends ValidationError {
     super('only a reward with a price can be switched to a continuous reward');
   }
 }
+
+export class RewardRoutineNotFoundError extends NotFoundError {
+  constructor(id: number) {
+    super(`routine ${id} not found`);
+  }
+}
+
+export class RewardRoutineForbiddenError extends ForbiddenError {
+  constructor() {
+    super('routine belongs to another user');
+  }
+}
+
+// BR-004: a habit is covered by at most one active Reward. The message names the
+// Reward that is in the way, so the User knows which one to abandon.
+export class HabitAlreadyCoveredError extends ConflictError {
+  constructor(label: string) {
+    super(`a habit involved is already covered by the active reward "${label}"; abandon it first`);
+  }
+}
+
+export class RewardTargetMissingError extends ValidationError {
+  constructor() {
+    super('a reward needs a habit or a routine');
+  }
+}

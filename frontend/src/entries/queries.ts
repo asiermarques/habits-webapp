@@ -65,6 +65,8 @@ function invalidateEntries(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ['metrics'] });
   // The Pot is derived from Entries, like metrics.
   qc.invalidateQueries({ queryKey: ['rewards'] });
+  // Today's Routine completion is derived from Entries too.
+  qc.invalidateQueries({ queryKey: ['routines'] });
 }
 
 export function useCreateEntry() {

@@ -1,5 +1,6 @@
 import { UsersSection } from '@/users/UsersSection';
 import { HabitsSection } from '@/habits/HabitsSection';
+import { RoutinesSection } from '@/routines/RoutinesSection';
 import { RewardHistorySection } from '@/rewards/RewardHistorySection';
 import { CurrencySection } from '@/settings/CurrencySection';
 import { LocaleSection } from '@/settings/LocaleSection';
@@ -27,6 +28,7 @@ export function Settings() {
         <CurrencySection />
       </div>
       <HabitsSection />
+      <RoutinesSection />
       <RewardHistorySection />
       {activeUser && (
         <section className="space-y-4">

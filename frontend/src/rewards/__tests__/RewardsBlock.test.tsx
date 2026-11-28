@@ -788,3 +788,153 @@ describe('RewardsBlock log today', () => {
     expect(screen.queryByRole('button', { name: 'Log today' })).not.toBeInTheDocument();
   });
 });
+
+describe('RewardsBlock with a Routine Reward', () => {
+  // Thursday 2026-11-26. "Morning" needs Meditate (10), Stretch (11) and Journal (12).
+  const habit = (id: number, name: string) => ({
+    id, userId: 1, name, type: 'custom', positive: true, color: '#3b82f6', createdAt: '', hasEntries: false,
+  });
+  const habits = [habit(10, 'Meditate'), habit(11, 'Stretch'), habit(12, 'Journal')];
+
+  function routineReward(habitEarningDates: Record<number, string[]>): ActiveReward {
+    return {
+      ...reward({
+        habitDefinitionId: null,
+        routineId: 5,
+        name: 'Spa day',
+        price: 100,
+        tariff: 2,
+        startDate: '2026-11-23',
+      }),
+      routine: { id: 5, name: 'Morning', habitDefinitionIds: [10, 11, 12], previousMembers: [] },
+      habitEarningDates,
+      earningDates: ['2026-11-23', '2026-11-24', '2026-11-25'],
+    } as ActiveReward;
+  }
+
+  const doneBeforeToday = ['2026-11-23', '2026-11-24', '2026-11-25'];
+
+  function mockRoutineApi(r: ActiveReward) {
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === '/users') return [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now' }];
+      if (path === '/rewards/settle') return { achieved: [] };
+      if (path.startsWith('/rewards')) return [r];
+      if (path.startsWith('/habit-definitions')) return habits;
+      if (path === '/settings') return { currency: 'EUR', locale: 'en' };
+      return {};
+    });
+  }
+
+  beforeEach(() => {
+    apiFetchMock.mockReset();
+    discardAllPending();
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 26, 12));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('names the card after the Routine and shows the Reward as for a habit', async () => {
+    mockRoutineApi(
+      routineReward({ 10: doneBeforeToday, 11: doneBeforeToday, 12: doneBeforeToday }),
+    );
+
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    expect(await findProgress('Spa day', '0 of 100 EUR')).toBeInTheDocument();
+    expect(screen.getByText('Morning')).toBeInTheDocument();
+  });
+
+  it('offers only the habits with no Entry today when logging from the card', async () => {
+    mockRoutineApi(
+      routineReward({
+        10: [...doneBeforeToday, '2026-11-26'],
+        11: [...doneBeforeToday, '2026-11-26'],
+        12: doneBeforeToday,
+      }),
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Log today' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Radix mirrors the choices into a hidden native <select>.
+    const choices = [...dialog.querySelectorAll('select option')].map((o) => o.textContent);
+    expect(choices.filter((c) => c)).toEqual(['Journal']);
+    expect(within(dialog).getByRole('combobox', { name: 'Habit' })).toHaveTextContent('Journal');
+  });
+
+  it('shows no Log today action once every member has an Entry today', async () => {
+    const all = [...doneBeforeToday, '2026-11-26'];
+    mockRoutineApi(routineReward({ 10: all, 11: all, 12: all }));
+
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    await findProgress('Spa day', '0 of 100 EUR');
+    expect(screen.queryByRole('button', { name: 'Log today' })).not.toBeInTheDocument();
+  });
+
+  it('counts today before it syncs when the last missing habit is queued offline', async () => {
+    mockRoutineApi(
+      routineReward({
+        10: [...doneBeforeToday, '2026-11-26'],
+        11: [...doneBeforeToday, '2026-11-26'],
+        12: doneBeforeToday,
+      }),
+    );
+    addPendingEntryCreate({
+      userId: 1,
+      habitDefinitionId: 12,
+      type: 'custom',
+      date: '2026-11-26',
+      data: {},
+      recordedOn: '2026-11-26',
+    });
+
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    expect(await screen.findByText('Includes changes not synced yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log today' })).not.toBeInTheDocument();
+  });
+
+  it('counts a queued deletion of the only Entry of a member against today', async () => {
+    const all = [...doneBeforeToday, '2026-11-26'];
+    mockRoutineApi(routineReward({ 10: all, 11: all, 12: all }));
+    addPendingEntryDelete({
+      entryId: 50,
+      userId: 1,
+      habitDefinitionId: 11,
+      type: 'custom',
+      date: '2026-11-26',
+      data: {},
+    });
+
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Log today' })).toBeInTheDocument();
+  });
+});

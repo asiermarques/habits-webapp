@@ -1,29 +1,41 @@
 import type { TransferPrompt } from '@habitsapp/shared';
 import type { Reward, RewardPatch } from './Reward.js';
 
-export type InsertRewardInput =
-  | {
-      kind: 'priced';
-      userId: number;
-      habitDefinitionId: number;
-      name: string;
-      price: number;
-      tariff: number;
-      startDate: string;
-    }
-  | {
-      kind: 'continuous';
-      userId: number;
-      habitDefinitionId: number;
-      tariff: number;
-      startDate: string;
-    };
+// Exactly one of `habitDefinitionId` and `routineId` is set; the HTTP schema
+// enforces it and the adapter rejects anything else.
+type RewardTarget = { habitDefinitionId?: number; routineId?: number };
+
+export type InsertRewardInput = RewardTarget &
+  (
+    | {
+        kind: 'priced';
+        userId: number;
+        name: string;
+        price: number;
+        tariff: number;
+        startDate: string;
+      }
+    | {
+        kind: 'continuous';
+        userId: number;
+        tariff: number;
+        startDate: string;
+      }
+  );
 
 // Port onto Habit Definitions, injected from app.ts. Structurally satisfied by
 // the habit-definitions repository; declared here so this slice never imports
 // another slice's domain or infrastructure.
 export interface HabitLookup {
   findById(id: number): { id: number; userId: number; positive: boolean } | undefined;
+}
+
+// Port onto Routines, injected from app.ts like HabitLookup. Structurally
+// satisfied by the routines repository.
+export interface RoutineLookup {
+  findById(id: number): { id: number; userId: number; name: string; habitDefinitionIds: number[] } | undefined;
+  // Ids of the Routines that include at least one of the given habits.
+  routineIdsContainingAny(habitIds: readonly number[]): number[];
 }
 
 export interface RewardRepository {

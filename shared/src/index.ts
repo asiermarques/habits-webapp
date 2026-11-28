@@ -321,6 +321,9 @@ type RewardBase = {
   id: number;
   userId: number;
   habitDefinitionId: number | null;
+  // A Reward belongs to a habit or to a Routine (requirement 003). Null once the
+  // Routine was deleted; the history keeps its name in `routineName`.
+  routineId?: number | null;
   tariff: number;
   status: RewardStatus;
   startDate: string; // YYYY-MM-DD, the User's local creation day
@@ -340,8 +343,21 @@ export type RewardWithPot = Reward & { pot: number };
 // to recompute the Pot with its own pending offline Entry changes applied
 // (BR-007): the dates of the Entries inside the Accrual Window (one per Entry)
 // and the Tariffs it used to have.
+// Set on a Routine Reward: the Routine and, per member habit, the dates of its
+// Entries inside the Accrual Window, so a client can apply queued Entries per
+// habit before deriving Routine Complete Days. `earningDates` is then the list
+// of Routine Complete Days.
+export type ActiveRewardRoutine = {
+  id: number;
+  name: string;
+  habitDefinitionIds: number[];
+  previousMembers: { until: string; habitIds: number[] }[];
+};
+
 type ActiveRewardExtras = {
   earningDates: string[];
+  routine?: ActiveRewardRoutine;
+  habitEarningDates?: Record<number, string[]>;
   previousTariffs: { until: string; tariff: number }[];
   prompts: TransferPromptStatus[];
 };
@@ -355,23 +371,69 @@ export type ActiveReward = ActivePricedReward | ActiveContinuousReward;
 // is null only when the habit was deleted before the name could be kept.
 export type RewardHistoryItem = RewardWithPot & {
   habitName: string | null;
+  // The Routine's name for a Routine Reward (kept after the Routine is deleted).
+  routineName?: string | null;
   prompts: TransferPromptStatus[];
 };
 
-export type CreateRewardInput =
-  | {
-      kind: 'priced';
-      userId: number;
-      habitDefinitionId: number;
-      name: string;
-      price: number;
-      tariff: number;
-      startDate: string; // YYYY-MM-DD, the User's local today
-    }
-  | {
-      kind: 'continuous';
-      userId: number;
-      habitDefinitionId: number;
-      tariff: number;
-      startDate: string;
-    };
+// A Reward is created on exactly one of a habit or a Routine.
+type RewardTarget =
+  | { habitDefinitionId: number; routineId?: never }
+  | { routineId: number; habitDefinitionId?: never };
+
+export type CreateRewardInput = RewardTarget &
+  (
+    | {
+        kind: 'priced';
+        userId: number;
+        name: string;
+        price: number;
+        tariff: number;
+        startDate: string; // YYYY-MM-DD, the User's local today
+      }
+    | {
+        kind: 'continuous';
+        userId: number;
+        tariff: number;
+        startDate: string;
+      }
+  );
+
+// --- Routines ---
+
+// A named set of Positive Habits that is complete on a day when every one of
+// them has an Entry that day (requirement 003). Not a goal and not a category.
+export type Routine = {
+  id: number;
+  userId: number;
+  name: string;
+  habitDefinitionIds: number[];
+  createdAt: string;
+};
+
+export type CreateRoutineBody = {
+  userId: number;
+  name: string;
+  habitDefinitionIds: number[];
+};
+
+export type UpdateRoutineBody = {
+  userId: number;
+  name?: string;
+  habitDefinitionIds?: number[];
+  // The User's local day. A membership change reaches only the weeks that have
+  // not settled by then; defaults to the server's UTC day.
+  today?: string;
+};
+
+// Today's standing of one Routine: complete when every member has an Entry today.
+export type RoutineToday = {
+  routineId: number;
+  name: string;
+  complete: boolean;
+  done: number[]; // member habit ids with an Entry today
+  missing: number[]; // member habit ids with none
+  // Entries dated today per member habit id, so a client can apply queued
+  // deletions without guessing whether another Entry remains that day.
+  counts: Record<number, number>;
+};

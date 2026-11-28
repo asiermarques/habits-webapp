@@ -9,6 +9,7 @@ import type { HabitDefinitionRepository, InsertInput } from '../domain/HabitDefi
 import type { EntryRepository } from '../../entries/domain/EntryRepository.js';
 import { bumpDataVersion, userScope } from '../../shared/db/dataVersion.js';
 import type { HabitRewardsPort } from './RewardsPort.js';
+import type { HabitRoutinesPort } from './RoutinesPort.js';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -46,6 +47,7 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
   constructor(
     private readonly entryRepo?: EntryRepository,
     private readonly rewards?: HabitRewardsPort,
+    private readonly routines?: HabitRoutinesPort,
   ) {}
 
   listByUser(userId: number): HabitDefinition[] {
@@ -128,6 +130,11 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
         });
       }
 
+      // A habit that turns negative leaves every Routine in the same transaction.
+      if (existing.positive && !updated.positive && updated.userId !== null) {
+        this.routines?.removeHabitFromRoutines(tx, { id, userId: updated.userId });
+      }
+
       // userId is nullable in the schema; a definition with no owner belongs to
       // no per-user scope, so there is nothing for another device to converge on.
       if (updated.userId !== null) bumpDataVersion(tx, userScope(updated.userId));
@@ -151,6 +158,10 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
           { id, userId: row.userId, name: row.name },
           { keepHabitName: true },
         );
+      }
+
+      if (row.userId !== null) {
+        this.routines?.removeHabitFromRoutines(tx, { id, userId: row.userId });
       }
 
       tx.delete(habitDefinitions).where(eq(habitDefinitions.id, id)).run();

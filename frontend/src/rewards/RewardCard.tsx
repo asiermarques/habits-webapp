@@ -23,14 +23,25 @@ type RewardCardProps = {
 // One active Reward on Home: what it is for, how far the Pot has come, and the
 // week that is earning right now — so a logged day visibly moves something.
 export function RewardCard({ reward, overlaid, habit, currency, today, onEdit }: RewardCardProps) {
-  const { pot, pending, prompts, lastWeekEarned, earningDates } = overlaid;
-  const { openLogFor } = useLogEntryDialog();
+  const { pot, pending, prompts, lastWeekEarned, earningDates, habitEarningDates } = overlaid;
+  const { openLogFor, openLogForHabits } = useLogEntryDialog();
   const habitId = reward.habitDefinitionId;
   const week = currentWeek(
     reward,
     earningDates.map((date) => ({ date, recordedOn: date })),
     today,
   );
+  // A Routine Reward logs one of the Routine's habits that has no Entry today.
+  const missingToday = reward.routine
+    ? reward.routine.habitDefinitionIds.filter((id) => !habitEarningDates?.[id]?.includes(today))
+    : [];
+  const onLogToday = reward.routine
+    ? missingToday.length > 0
+      ? () => openLogForHabits(missingToday)
+      : undefined
+    : habitId != null
+      ? () => openLogFor(habitId)
+      : undefined;
   const title = reward.kind === 'priced' ? reward.name : t('rewards.continuous');
   const toMove = totalToMove(prompts);
   const transferred = totalTransferred(prompts);
@@ -42,10 +53,10 @@ export function RewardCard({ reward, overlaid, habit, currency, today, onEdit }:
         <span
           aria-hidden
           className="inline-block h-2 w-2 shrink-0 rounded-full"
-          style={{ backgroundColor: habit?.color ?? 'var(--ink-faint)' }}
+          style={{ backgroundColor: reward.routine ? 'var(--moss)' : (habit?.color ?? 'var(--ink-faint)') }}
         />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">
-          {habit?.name}
+          {reward.routine ? reward.routine.name : habit?.name}
         </span>
         <Button
           size="icon-sm"
@@ -79,7 +90,7 @@ export function RewardCard({ reward, overlaid, habit, currency, today, onEdit }:
           week={week}
           today={today}
           message={weekMessage(reward, pot, week, currency)}
-          onLogToday={habitId != null ? () => openLogFor(habitId) : undefined}
+          onLogToday={onLogToday}
         />
       </div>
 

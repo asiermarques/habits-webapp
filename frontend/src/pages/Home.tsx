@@ -11,6 +11,7 @@ import { useHabitDefinitionsQuery } from '@/habits/queries';
 import { EntriesList } from '@/entries/EntriesList';
 import { useLogEntryDialog } from '@/entries/LogEntryDialog';
 import { RewardsBlock } from '@/rewards/RewardsBlock';
+import { RoutinesBlock } from '@/routines/RoutinesBlock';
 import { WeekChartSection } from '@/metrics/WeekChartSection';
 import { useByHabitMetrics } from '@/metrics/queries';
 import { getLocale } from '@/lib/locale';
@@ -66,6 +67,8 @@ export function Home() {
       </section>
 
       <RewardsBlock />
+
+      <RoutinesBlock />
 
       <div className="flex items-center justify-between gap-3">
         <span className="eyebrow">{t('home.thisWeek')}</span>

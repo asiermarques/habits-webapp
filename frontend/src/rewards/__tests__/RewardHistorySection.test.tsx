@@ -195,4 +195,28 @@ describe('RewardHistorySection', () => {
       screen.getByRole('button', { name: `Mark as transferred, week of ${formatDate('2026-11-16')}` }),
     ).toBeInTheDocument();
   });
+
+  it('names a Routine Reward after its Routine, even once the Routine is deleted', async () => {
+    mockApi([
+      {
+        ...achieved,
+        id: 9,
+        habitDefinitionId: null,
+        routineId: null,
+        status: 'abandoned',
+        name: 'Spa day',
+        habitName: null,
+        routineName: 'Morning',
+      },
+    ]);
+
+    render(
+      <TestProviders>
+        <RewardHistorySection />
+      </TestProviders>,
+    );
+
+    expect(await screen.findByText(/Morning/)).toBeInTheDocument();
+    expect(screen.getByText('Spa day')).toBeInTheDocument();
+  });
 });

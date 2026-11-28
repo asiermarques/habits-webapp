@@ -23,13 +23,16 @@ import { useCreateEntry, useUpdateEntry } from './queries';
 
 type DialogState =
   | { kind: 'closed' }
-  | { kind: 'log'; habitDefinitionId?: number }
+  | { kind: 'log'; habitDefinitionId?: number; onlyHabitIds?: number[] }
   | { kind: 'edit'; entry: Entry };
 
 type LogEntryDialogContextValue = {
   openLog: () => void;
   // Opens the log form with this habit already chosen (e.g. from its Reward).
   openLogFor: (habitDefinitionId: number) => void;
+  // Opens the log form offering only these habits (e.g. what a Routine still
+  // misses today).
+  openLogForHabits: (habitDefinitionIds: number[]) => void;
   openEdit: (entry: Entry) => void;
   close: () => void;
 };
@@ -51,11 +54,15 @@ export function LogEntryDialogProvider({ children }: { children: ReactNode }) {
     (habitDefinitionId: number) => setState({ kind: 'log', habitDefinitionId }),
     [],
   );
+  const openLogForHabits = useCallback(
+    (ids: number[]) => setState({ kind: 'log', onlyHabitIds: ids }),
+    [],
+  );
   const openEdit = useCallback((entry: Entry) => setState({ kind: 'edit', entry }), []);
 
   const value = useMemo<LogEntryDialogContextValue>(
-    () => ({ openLog, openLogFor, openEdit, close }),
-    [openLog, openLogFor, openEdit, close],
+    () => ({ openLog, openLogFor, openLogForHabits, openEdit, close }),
+    [openLog, openLogFor, openLogForHabits, openEdit, close],
   );
 
   return (
@@ -76,7 +83,11 @@ export function LogEntryDialogProvider({ children }: { children: ReactNode }) {
 
           {state.kind === 'log' && activeUser && (
             <EntryForm
-              habits={habits}
+              habits={
+                state.onlyHabitIds
+                  ? habits.filter((h) => state.onlyHabitIds!.includes(h.id))
+                  : habits
+              }
               defaultHabitId={state.habitDefinitionId}
               currency={currency}
               pending={createEntry.isPending}

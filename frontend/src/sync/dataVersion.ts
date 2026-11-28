@@ -6,7 +6,7 @@ import { apiFetch } from '@/lib/api';
 // purpose: it isn't data, it changes only via login/logout or a 401, and each
 // of those already invalidates it — re-checking it here would just add a
 // request to every foreground.
-const VERSIONED_KEYS = ['users', 'settings', 'habit-definitions', 'entries', 'metrics', 'rewards'] as const;
+const VERSIONED_KEYS = ['users', 'settings', 'habit-definitions', 'entries', 'metrics', 'rewards', 'routines'] as const;
 
 // Last token seen per user. Per user because the token covers "this user's data
 // plus the instance-wide bits", so switching users starts a fresh baseline

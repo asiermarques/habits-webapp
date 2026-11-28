@@ -16,7 +16,12 @@ export const listRewardsQuerySchema = z.object({
 });
 
 const userIdField = z.number({ error: requiredError('userId is required') }).int();
-const habitField = z.number({ error: requiredError('habitDefinitionId is required') }).int();
+// A Reward is created on exactly one of a habit or a Routine.
+const habitField = z.number().int().optional();
+const routineField = z.number().int().optional();
+const exactlyOneTarget = (v: { habitDefinitionId?: number; routineId?: number }) =>
+  (v.habitDefinitionId === undefined) !== (v.routineId === undefined);
+const targetMessage = 'give exactly one of habitDefinitionId and routineId';
 const tariffField = z
   .number({ error: requiredError('tariff is required') })
   .positive('tariff must be greater than 0');
@@ -34,6 +39,7 @@ export const createRewardSchema = z.preprocess(
       kind: z.literal('priced'),
       userId: userIdField,
       habitDefinitionId: habitField,
+      routineId: routineField,
       name: z
         .string({ error: requiredError('name is required') })
         .trim()
@@ -49,10 +55,11 @@ export const createRewardSchema = z.preprocess(
       kind: z.literal('continuous'),
       userId: userIdField,
       habitDefinitionId: habitField,
+      routineId: routineField,
       tariff: tariffField,
       startDate: startDateField,
     }),
-  ]),
+  ]).refine(exactlyOneTarget, { message: targetMessage }),
 );
 
 export const historyQuerySchema = z.object({

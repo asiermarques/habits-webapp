@@ -1,4 +1,5 @@
 import type { ActiveReward, TransferPromptStatus } from '@habitsapp/shared';
+import { routineCompleteEntries } from '@habitsapp/shared/routine';
 import {
   computePot,
   flooredPot,
@@ -22,6 +23,9 @@ export type OverlaidPot = {
   // The dates of the Entries that earn, with the queued changes applied: what
   // the Home week track reads to show the week that has not settled yet.
   earningDates: string[];
+  // A Routine Reward only: per member habit, the dates of its Entries with the
+  // queued changes applied, so the card can tell which habits are missing today.
+  habitEarningDates?: Record<number, string[]>;
 };
 
 // What the User still has to move: the sum of the prompts not yet marked.
@@ -51,8 +55,20 @@ export function overlayPendingPot(
   pendingOps: readonly PendingEntryOp[],
   today: string,
 ): OverlaidPot {
-  const creates = pendingCreates.filter((p) => p.habitDefinitionId === reward.habitDefinitionId);
-  const ops = pendingOps.filter((op) => op.habitDefinitionId === reward.habitDefinitionId);
+  const { routine } = reward;
+  // A Routine Reward answers to every habit that is, or was, a member; a habit
+  // Reward only to its own habit.
+  const relevant = new Set<number>(
+    routine
+      ? [...routine.habitDefinitionIds, ...routine.previousMembers.flatMap((p) => p.habitIds)]
+      : reward.habitDefinitionId === null
+        ? []
+        : [reward.habitDefinitionId],
+  );
+  const creates = pendingCreates.filter((p) => relevant.has(p.habitDefinitionId));
+  const ops = pendingOps.filter(
+    (op) => op.habitDefinitionId !== undefined && relevant.has(op.habitDefinitionId),
+  );
   const serverLastWeek = reward.kind === 'continuous' ? { lastWeekEarned: reward.lastWeekEarned } : {};
   if (creates.length === 0 && ops.length === 0) {
     return {
@@ -60,20 +76,50 @@ export function overlayPendingPot(
       pending: false,
       prompts: reward.prompts,
       earningDates: reward.earningDates,
+      ...(reward.habitEarningDates && { habitEarningDates: reward.habitEarningDates }),
       ...serverLastWeek,
     };
   }
 
-  const dates = [...reward.earningDates];
-  for (const create of creates) {
-    // Stamped when it was queued; a pre-upgrade record has none and counts.
-    const recordedOn = create.recordedOn ?? create.date;
-    if (isInAccrualWindow({ date: create.date, recordedOn })) dates.push(create.date);
-  }
-  for (const op of ops) {
-    if (op.kind !== 'delete') continue;
-    const index = dates.indexOf(op.date);
-    if (index >= 0) dates.splice(index, 1);
+  // Queued creates add (in-window ones only, judged by the `recordedOn` stamped
+  // when queued; a pre-upgrade record has none and counts) and queued deletions
+  // remove, per habit.
+  const applyQueued = (habitId: number | null, serverDates: readonly string[]): string[] => {
+    const dates = [...serverDates];
+    for (const create of creates) {
+      if (create.habitDefinitionId !== habitId) continue;
+      const recordedOn = create.recordedOn ?? create.date;
+      if (isInAccrualWindow({ date: create.date, recordedOn })) dates.push(create.date);
+    }
+    for (const op of ops) {
+      if (op.kind !== 'delete' || op.habitDefinitionId !== habitId) continue;
+      const index = dates.indexOf(op.date);
+      if (index >= 0) dates.splice(index, 1);
+    }
+    return dates;
+  };
+
+  let dates: string[];
+  let habitEarningDates: Record<number, string[]> | undefined;
+  if (routine) {
+    // Apply the queue per habit first, then derive the Routine Complete Days with
+    // the very same rule the server uses (`shared/src/routine.ts`).
+    habitEarningDates = Object.fromEntries(
+      [...relevant].map((id) => [id, applyQueued(id, reward.habitEarningDates?.[id] ?? [])]),
+    );
+    dates = routineCompleteEntries({
+      members: routine.habitDefinitionIds,
+      previous: routine.previousMembers,
+      startDate: reward.startDate,
+      entriesByHabit: new Map(
+        Object.entries(habitEarningDates).map(([id, ds]) => [
+          Number(id),
+          ds.map((date) => ({ date, recordedOn: date })),
+        ]),
+      ),
+    }).map((e) => e.date);
+  } else {
+    dates = applyQueued(reward.habitDefinitionId, reward.earningDates);
   }
 
   const config = {
@@ -93,6 +139,7 @@ export function overlayPendingPot(
     pending: true,
     prompts: withTransfers(transferPrompts({ ...config, price }, potEntries, today, marked), marked),
     earningDates: dates,
+    ...(habitEarningDates && { habitEarningDates }),
     ...(reward.kind === 'continuous' && { lastWeekEarned: lastWeekEarned(config, potEntries, today) }),
   };
 }

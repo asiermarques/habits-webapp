@@ -197,6 +197,7 @@ export async function drainPendingEntries(qc: QueryClient): Promise<void> {
     qc.invalidateQueries({ queryKey: ['metrics'] });
     // The Pot is derived from Entries: reconcile the optimistic figure.
     qc.invalidateQueries({ queryKey: ['rewards'] });
+    qc.invalidateQueries({ queryKey: ['routines'] });
   }
 
   // A run that hit at least one transient failure (5xx, or anything else

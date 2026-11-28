@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { rewards, rewardTariffHistory, rewardTransfers, type DbReward } from '../../shared/db/schema.js';
 import { bumpDataVersion, userScope, type Tx } from '../../shared/db/dataVersion.js';
@@ -15,36 +15,54 @@ import {
   type Reward,
   type RewardPatch,
 } from '../domain/Reward.js';
-import { listActiveRewardsWithPot, promptsOfReward, toReward } from '../queries/listRewardsWithPot.js';
 import {
+  listActiveRewardsWithPot,
+  promptsOfReward,
+  snapshotOfRoutine,
+  toReward,
+} from '../queries/listRewardsWithPot.js';
+import {
+  HabitAlreadyCoveredError,
   RewardHabitForbiddenError,
   RewardHabitNotFoundError,
   RewardNotFoundError,
+  RewardRoutineForbiddenError,
+  RewardTargetMissingError,
+  RewardRoutineNotFoundError,
 } from '../domain/errors.js';
+import type { RoutineRewardsPort } from '../../routines/infrastructure/RewardsPort.js';
 import type { HabitRewardsPort } from '../../habit-definitions/infrastructure/RewardsPort.js';
 import type {
   HabitLookup,
   InsertRewardInput,
   RewardRepository,
+  RoutineLookup,
 } from '../domain/RewardRepository.js';
 
-export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPort {
-  constructor(private readonly habits: HabitLookup) {}
+export class DrizzleRewardRepository
+  implements RewardRepository, HabitRewardsPort, RoutineRewardsPort
+{
+  constructor(
+    private readonly habits: HabitLookup,
+    private readonly routines: RoutineLookup,
+  ) {}
 
   insert(input: InsertRewardInput): Reward {
     return db.transaction((tx) => {
-      const habit = this.habits.findById(input.habitDefinitionId);
-      if (!habit) throw new RewardHabitNotFoundError(input.habitDefinitionId);
-      if (habit.userId !== input.userId) throw new RewardHabitForbiddenError();
-
-      const activeOnHabit = tx
-        .select()
-        .from(rewards)
-        .where(
-          and(eq(rewards.habitDefinitionId, habit.id), eq(rewards.status, 'active')),
-        )
-        .all().length;
-      assertCanAttachReward(habit, activeOnHabit);
+      if (input.routineId !== undefined) {
+        const routine = this.routines.findById(input.routineId);
+        if (!routine) throw new RewardRoutineNotFoundError(input.routineId);
+        if (routine.userId !== input.userId) throw new RewardRoutineForbiddenError();
+        // BR-004: neither the Routine nor any of its habits may be covered already.
+        this.assertNotCovered(tx, routine.habitDefinitionIds, [routine.id]);
+      } else {
+        if (input.habitDefinitionId === undefined) throw new RewardTargetMissingError();
+        const habit = this.habits.findById(input.habitDefinitionId);
+        if (!habit) throw new RewardHabitNotFoundError(input.habitDefinitionId);
+        if (habit.userId !== input.userId) throw new RewardHabitForbiddenError();
+        assertCanAttachReward(habit, 0);
+        this.assertNotCovered(tx, [habit.id], []);
+      }
 
       const inserted = tx.insert(rewards).values(input).returning().get();
       bumpDataVersion(tx, userScope(input.userId));
@@ -136,7 +154,8 @@ export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPo
         .values({
           kind: 'continuous',
           userId,
-          habitDefinitionId: row.habitDefinitionId!,
+          habitDefinitionId: row.habitDefinitionId,
+          routineId: row.routineId,
           tariff,
           startDate: today,
         })
@@ -187,6 +206,78 @@ export class DrizzleRewardRepository implements RewardRepository, HabitRewardsPo
       bumpDataVersion(tx, userScope(userId));
       return prompt;
     });
+  }
+
+  // BR-004: throws when an active Reward already covers one of `habitIds`,
+  // either on the habit itself or on a Routine that includes it, or sits on one
+  // of `routineIds`. `ignoreRewardId` lets an edit skip the Reward it is about.
+  private assertNotCovered(
+    tx: Tx,
+    habitIds: readonly number[],
+    routineIds: readonly number[],
+    ignoreRewardId?: number,
+  ): void {
+    const viaRoutines = [...new Set([...routineIds, ...this.routines.routineIdsContainingAny(habitIds)])];
+    const conditions = [
+      habitIds.length > 0 ? inArray(rewards.habitDefinitionId, [...habitIds]) : undefined,
+      viaRoutines.length > 0 ? inArray(rewards.routineId, viaRoutines) : undefined,
+    ].filter((c) => c !== undefined);
+    if (conditions.length === 0) return;
+    const covering = tx
+      .select()
+      .from(rewards)
+      .where(and(eq(rewards.status, 'active'), or(...conditions)))
+      .all()
+      .find((r) => r.id !== ignoreRewardId);
+    if (covering) {
+      throw new HabitAlreadyCoveredError(covering.kind === 'priced' ? covering.name! : 'continuous');
+    }
+  }
+
+  // Called by the routines adapter inside its transaction (BR-005): throws when
+  // the Routine has an active Reward and one of the habits being added is
+  // already covered by another active Reward.
+  assertCanAddHabits(
+    tx: Tx,
+    routine: { id: number },
+    addedHabitIds: readonly number[],
+  ): void {
+    const own = tx
+      .select()
+      .from(rewards)
+      .where(and(eq(rewards.routineId, routine.id), eq(rewards.status, 'active')))
+      .get();
+    if (!own || addedHabitIds.length === 0) return;
+    this.assertNotCovered(tx, addedHabitIds, [], own.id);
+  }
+
+  // Called by the routines adapter when a Routine is about to be deleted
+  // (BR-007): abandons its active Reward in the same transaction, recording the
+  // Pot it had reached and snapshotting the Routine's name and members so the
+  // history can still name it and derive its prompts.
+  abandonActiveRewardOfRoutine(
+    tx: Tx,
+    routine: { id: number; userId: number; name: string },
+    today: string = new Date().toISOString().slice(0, 10),
+  ): void {
+    const current = listActiveRewardsWithPot(routine.userId, today, tx).find(
+      (r) => r.routineId === routine.id,
+    );
+    // Closed Rewards of the Routine keep its name and members too.
+    const snapshot = JSON.stringify(snapshotOfRoutine(tx, routine.id));
+    tx.update(rewards)
+      .set({ routineName: routine.name, routineSnapshot: snapshot })
+      .where(eq(rewards.routineId, routine.id))
+      .run();
+    if (!current) return;
+    tx.update(rewards)
+      .set({
+        status: 'abandoned',
+        finalPot: cappedPot(current.derived, current.kind === 'priced' ? current.price : null),
+        closedOn: today,
+      })
+      .where(eq(rewards.id, current.id))
+      .run();
   }
 
   private loadOwned(tx: Tx, id: number, userId: number): DbReward {

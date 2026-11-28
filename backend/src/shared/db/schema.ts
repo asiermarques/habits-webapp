@@ -158,6 +158,13 @@ export const rewards = sqliteTable('rewards', {
   // can still say what the Reward was for. NULL otherwise: while the habit
   // exists the history reads its current name.
   habitName: text('habit_name'),
+  // A Reward belongs to a habit XOR a Routine at creation (ADR 0005 as extended
+  // by requirement 003). SET NULL keeps a closed Reward in the history after its
+  // Routine is deleted, and `routineName` / `routineSnapshot` keep what the
+  // history needs from it: the name and the members its weeks were judged with.
+  routineId: integer('routine_id').references(() => routines.id, { onDelete: 'set null' }),
+  routineName: text('routine_name'),
+  routineSnapshot: text('routine_snapshot'), // JSON { habitIds, previous: [{until, habitIds}] }
   createdAt: text('created_at')
     .notNull()
     .default(sql`(CURRENT_TIMESTAMP)`),
@@ -204,3 +211,48 @@ export const rewardTransfers = sqliteTable(
 
 export type DbReward = typeof rewards.$inferSelect;
 export type DbInsertReward = typeof rewards.$inferInsert;
+
+// A Routine: a named set of Positive Habits of one User, complete on a day when
+// every member has an Entry that day (requirement 003).
+export const routines = sqliteTable('routines', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  createdAt: text('created_at')
+    .notNull()
+    .default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const routineHabits = sqliteTable(
+  'routine_habits',
+  {
+    routineId: integer('routine_id')
+      .notNull()
+      .references(() => routines.id, { onDelete: 'cascade' }),
+    habitDefinitionId: integer('habit_definition_id')
+      .notNull()
+      .references(() => habitDefinitions.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.routineId, t.habitDefinitionId] })],
+);
+
+export type DbRoutine = typeof routines.$inferSelect;
+
+// The habits a Routine had before a change: "weeks starting before `untilWeek`
+// (a Monday) were judged with these habits". Mirrors `reward_tariff_history`, so
+// a membership change never rewrites a settled week (BR-005). No FK on the habit:
+// a deleted habit must keep counting for the weeks it was a member of.
+export const routineMembershipHistory = sqliteTable(
+  'routine_membership_history',
+  {
+    routineId: integer('routine_id')
+      .notNull()
+      .references(() => routines.id, { onDelete: 'cascade' }),
+    untilWeek: text('until_week').notNull(), // ISO Monday, exclusive
+    habitDefinitionId: integer('habit_definition_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.routineId, t.untilWeek, t.habitDefinitionId] })],
+);
