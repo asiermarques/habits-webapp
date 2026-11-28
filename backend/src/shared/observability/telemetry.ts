@@ -86,7 +86,7 @@ export function startTelemetry(config: TelemetryConfig = readTelemetryConfig()):
     metricReaders: [
       new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() }),
     ],
-    logRecordProcessors: [new BatchLogRecordProcessor(new OTLPLogExporter())],
+    logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
     instrumentations: [
       new HttpInstrumentation({
         // BR-002: Strip query strings from URL attributes so that query params

@@ -1,8 +1,11 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { context, trace, SpanStatusCode } from '@opentelemetry/api';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { context, logs, trace, SeverityNumber, SpanStatusCode } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import {
   LoggerProvider,
   InMemoryLogRecordExporter,
@@ -18,15 +21,18 @@ import {
 
 // An in-memory provider lets us inspect span status without an OTLP backend.
 const exporter = new InMemorySpanExporter();
-const provider = new NodeTracerProvider({
-  spanProcessors: [new SimpleSpanProcessor(exporter)],
+const provider = new TracerProvider({
+  spanProcessors: [new SimpleSpanProcessor({ exporter })],
 });
-provider.register();
+// context.with() below needs an async-context manager; NodeTracerProvider#register()
+// used to install one, but SDK 3's TracerProvider leaves registration to the caller.
+context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+trace.setGlobalTracerProvider(provider);
 
 // Likewise capture emitted log records so we can assert on the OTLP log output.
 const logExporter = new InMemoryLogRecordExporter();
 const loggerProvider = new LoggerProvider({
-  processors: [new SimpleLogRecordProcessor(logExporter)],
+  processors: [new SimpleLogRecordProcessor({ exporter: logExporter })],
 });
 logs.setGlobalLoggerProvider(loggerProvider);
 

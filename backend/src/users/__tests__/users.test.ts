@@ -52,6 +52,12 @@ describe('Users API', () => {
       expect(r2.status).toBe(400);
     });
 
+    it('reports the missing name when the request has no body at all', async () => {
+      const res = await request(app).post('/api/users');
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: 'name is required' });
+    });
+
     it('rejects names longer than 100 characters', async () => {
       const res = await request(app).post('/api/users').send({ name: 'a'.repeat(101) });
       expect(res.status).toBe(400);

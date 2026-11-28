@@ -6,11 +6,11 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
       // vite-plugin-pwa only synthesises this virtual module during a build;
       // alias it to a no-op stub so PwaUpdatePrompt resolves under vitest.
       'virtual:pwa-register/react': path.resolve(
-        __dirname,
+        import.meta.dirname,
         './src/test/pwa-register-react-stub.ts',
       ),
     },

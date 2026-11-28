@@ -1,5 +1,4 @@
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
-import { trace } from '@opentelemetry/api';
+import { logs, SeverityNumber, trace } from '@opentelemetry/api';
 
 /**
  * Structured logger for the backend.

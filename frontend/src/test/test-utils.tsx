@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { UserProvider } from '@/users/UserContext';
 import { LogEntryDialogProvider } from '@/entries/LogEntryDialog';
@@ -26,10 +26,7 @@ export function TestProviders({
 }: TestProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter
-        initialEntries={[initialPath]}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
+      <MemoryRouter initialEntries={[initialPath]}>
         <UserProvider>
           <LogEntryDialogProvider>{children}</LogEntryDialogProvider>
         </UserProvider>

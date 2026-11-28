@@ -4,7 +4,7 @@ What the app does today. For *how* it's built, see [`ARCHITECTURE.md`](./ARCHITE
 
 ## Vision
 
-A mobile-first web app for tracking habits across multiple unauthenticated users on the same instance. Habits fall into three archetypes — **Workout**, **Writing**, **Custom** — and are logged with type-specific fields. The app surfaces top habits by frequency for the last week, last 30 days, and last 3 months, plus per-habit GitHub-style heatmaps, CSV export, and JSON backup/restore. No goals, no targets — only raw counts. The user draws their own conclusions.
+A mobile-first web app for tracking habits across multiple unauthenticated users on the same instance. Habits fall into three archetypes — **Workout**, **Writing**, **Custom** — and are logged with type-specific fields. The app surfaces top habits by frequency for the last week, last 30 days, and last 3 months, plus per-habit GitHub-style heatmaps, CSV export, and JSON backup/restore. Metrics themselves carry no goals or targets — only raw counts, from which the user draws their own conclusions. Motivation is handled outside the metrics layer by **Focus Periods** (decided, not yet implemented — see below).
 
 The visual identity is **"Quiet Discipline"** — an editorial, warm-paper aesthetic with a deep moss-green primary accent, ember red for negative signals, and a Fraunces serif paired with Geist sans. The full design system (tokens, typography, rules) lives in [`DESIGN.md`](./DESIGN.md) — read it before adding UI.
 
@@ -64,13 +64,35 @@ The button stays disabled until there is an active user **and** at least one hab
 - **Month** = rolling 30 days
 - **Year view** is the last 3 months only — a full year doesn't fit a phone screen
 
+## Decided, not yet implemented
+
+Accepted product decisions with no code behind them yet. Everything above this section describes shipped behaviour; everything in it does not exist in the app.
+
+### Focus Periods and the reward pot
+
+A time-boxed commitment that attaches a real consequence to logging, reversing the original "no goals or targets" constraint. Rationale, rejected alternatives and trade-offs are in [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md).
+
+- A **Focus Period** has a start date, an end date, **one to three Habit Definitions** (hard cap), a per-day **Tariff**, and a **Reward** named with its price at creation time. Duration is chosen per Period; there is no default length. One Period is active at a time
+- A **Complete Day** is a date on which *every* Habit Definition in the Period has at least one Entry
+- Accrual settles **weekly**: a week with at least **4 of 7** Complete Days accrues `tariff x complete_days`; a week below the threshold accrues nothing. Exceeding the minimum earns more, but the threshold is a real gate
+- A **backfill window of 24 hours** applies for accrual — an Entry counts toward a day if recorded no later than the following day. Consequently a week settles on **Monday**, not Sunday night. Backfill beyond that window still works for ordinary logging; it simply earns nothing
+- The pot **starts empty and only grows**. A failed day never subtracts
+- **Negative Habits do not participate** — deducting for logging a bad habit would pay the user to conceal it
+- At the end the user **keeps what they earned**, as progress toward the named Reward's price. No all-or-nothing cliff
+- Habits outside the Period stay **visible but secondary** — nothing becomes unloggable
+- **Money moves manually.** The app keeps the ledger and reports three figures: transferred, earned, surplus. The user configures a standing transfer into a savings pocket and the app reconciles against it; surplus is ordinary savings, not spendable as reward. Automating a personal Revolut pocket is not possible — the transfer endpoint is Business-API-only, and Open Banking targets regulated third-party providers
+- The pot is a **read model derived from Entries**, never stored accrual state
+
+Explicitly out of the first slice: **planning** (committing in advance to which days will be Complete) and any **external calendar integration**. Google Calendar write access would require storing a per-User OAuth refresh token, which is unsafe in an app where selecting a User is a client-side pick; a generated `.ics` feed is the one-way alternative if it is ever wanted.
+
+
 ## Product decisions worth knowing
 
 Intentional constraints settled during scoping, not omissions:
 
 - **No login/registration** — users are just names on a list. The optional instance password gate (below) is a separate, instance-level concern and does not change this: there are still no accounts, and switching user remains a client-side pick
 - **Optional instance password gate** — for public deployments, a single shared password (set via the `GATE_PASSWORD` env var) puts the whole instance behind an unlock screen. It's an operational deployment safeguard, *not* per-user authentication — one password unlocks everything equally, with no usernames, accounts, or roles. Unlocking lasts ~24h per browser (a signed, HTTP-only cookie). When `GATE_PASSWORD` is unset (local dev, tests), the gate is disabled and the app behaves exactly as before
-- **No goals or targets** — metrics are raw counts only
+- **No goals or targets in metrics** — the `metrics/` read models are raw counts only, and stay that way. The broader "no goals anywhere" constraint was **reversed** on 2026-08-21 after product discovery with the primary user; goal-shaped motivation now lives in a separate slice, not in metrics. See [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md) and "Decided, not yet implemented" below
 - **No categories** — cut from MVP scope to keep the data model lean
 - **No automated insights** — analysis is manual; the app surfaces numbers, not recommendations
 - **Installable PWA, offline Entry logging, editing and deleting** — the app ships a web manifest and a service worker, so it installs to the home screen and opens offline. A dismissible in-app prompt offers installation on Android/Chrome and shows manual "Add to Home Screen" guidance on iOS Safari (it never nags — hidden once installed or dismissed). The app shell is precached and previously-viewed API reads (Home, Metrics) are served from cache when the network is down, preferring fresh data when online. A newly deployed build reaches installed users via an in-app "refresh to update" prompt. **Creating, editing and deleting an Entry offline all work** — writes go to a durable local store and appear immediately in the Home entries list (a queued edit shows its new values, a queued deletion disappears, both surviving a reload while still offline), with creates and deletions also reflected in the weekly chart; queued edits aren't reflected on the chart until they sync. Everything is pushed to the backend automatically once the app is back online (a single header indicator says how many changes are still pending). A sequence of offline changes to the same Entry collapses to its net effect before anything is pushed — create it, edit it twice, then delete it, and nothing is ever sent to the backend. This is scoped to Entries only: creating/editing a **Habit Definition**, managing **Users**, and changing **Settings** still require a connection and fail with a clear "you're offline" message when attempted offline.

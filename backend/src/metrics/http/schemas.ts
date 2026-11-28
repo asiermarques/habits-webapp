@@ -7,7 +7,7 @@ const todayField = z
   .optional();
 
 export const baseQuerySchema = z.object({
-  userId: z.coerce.number({ invalid_type_error: 'userId is required' }).int(),
+  userId: z.coerce.number({ error: 'userId is required' }).int(),
   today: todayField,
 });
 

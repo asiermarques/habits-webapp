@@ -164,14 +164,15 @@ function findIdempotencyRecord(tx: Tx, key: string) {
 // map it defensively per .claude/rules/backend.md rather than let a raw
 // driver error escape. The record that won the race is already correct;
 // there's nothing further to do.
+//
+// Drizzle wraps driver errors in a DrizzleQueryError whose `cause` is the
+// original better-sqlite3 SqliteError, so walk the cause chain for the code.
 function isUniqueConstraintError(err: unknown): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    typeof (err as { code: unknown }).code === 'string' &&
-    (err as { code: string }).code.startsWith('SQLITE_CONSTRAINT')
-  );
+  for (let e: unknown = err; typeof e === 'object' && e !== null; e = (e as { cause?: unknown }).cause) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === 'string' && code.startsWith('SQLITE_CONSTRAINT')) return true;
+  }
+  return false;
 }
 
 function recordIdempotency(tx: Tx, key: string, entryId: number | null, responseBody: string | null): void {

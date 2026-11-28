@@ -35,14 +35,13 @@ habitsapp/
 ├── frontend/       Vite + React app
 ├── shared/         Types shared between backend and frontend
 ├── docs/           Architecture, product, and ubiquitous-language docs
-├── .claude/        Claude Code agents, skills, and agent memory
-└── .workflow/      Output directory for agents and skills
+└── .claude/        Claude Code path-scoped rules (backend, frontend, tests)
 ```
 
 ### Prerequisites
 
-- Node.js 20+ (developed on 23.5)
-- npm 10+ (workspaces required)
+- Node.js 22.22+ or 24.15+ (developed on 24 LTS; jsdom, OpenTelemetry and Vite set this floor)
+- npm 11+ recommended (workspaces required). npm 10 installs fine from the lockfile, but its peer resolver crashes when dependencies change. `allowScripts` in the root `package.json` approves the install scripts npm 11 would otherwise skip (better-sqlite3, esbuild, protobufjs)
 
 ### Setup
 

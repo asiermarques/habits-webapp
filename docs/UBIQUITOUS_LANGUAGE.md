@@ -56,6 +56,21 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 | **Currency** | The ISO code (`EUR`, `USD`, `GBP`, `JPY`, `CHF`, `CAD`, `AUD`) used to render **Cost Spent**. Default `EUR`. | Money unit           |
 | **Backup**   | A portable JSON bundle of one **User**'s **Habit Definitions** and **Entries**, used to export and re-import their data. **Entries** reference their **Habit Definition** by name. | Dump, snapshot, archive |
 
+## Focus Periods
+
+> **Decided, not yet implemented.** These terms are canonical from now on, but no code implements them yet. See [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md) and the "Decided, not yet implemented" section of [`PRODUCT.md`](./PRODUCT.md).
+
+| Term | Definition | Aliases to avoid |
+| ---- | ---------- | ---------------- |
+| **Focus Period** | A time-boxed commitment over one to three of a **User**'s **Habit Definitions**, with a start date, an end date, a **Tariff** and a **Reward**. One is active at a time. | Goal, challenge, sprint, streak, program |
+| **Complete Day** | A date within a **Focus Period** on which *every* **Habit Definition** in that Period has at least one **Entry**. Partial days do not exist — a day is Complete or it is not. | Successful day, hit, checked day |
+| **Accrual Window** | The 24 hours after a date during which an **Entry** still counts toward that date's **Complete Day**. Beyond it, the **Entry** is still valid — it simply earns nothing. Distinct from **Backfill**, which has no time limit for ordinary logging. | Grace period, late window |
+| **Earning Week** | A **Week** of a **Focus Period** that reached the minimum of 4 **Complete Days** and therefore accrues. A week below the minimum accrues nothing. Settles on **Monday**, because Sunday's **Entries** stay inside the **Accrual Window** until then. | Good week, successful week |
+| **Tariff** | The per-**Complete Day** amount, in the global **Currency**. An **Earning Week** accrues `tariff x complete_days` — the minimum is a gate, not a cap. | Rate, stake, bet, price |
+| **Pot** | The amount accrued so far in a **Focus Period**. Starts empty, only ever grows, and is a **read model derived from Entries** — never stored accrual state. | Balance, savings, score, points |
+| **Reward** | The named thing, with its price, that a **User** commits to at the moment a **Focus Period** is created. The **Pot** is progress toward its price, not a binary unlock. | Prize, goal, target, treat |
+| **Surplus** | Money moved into the savings pocket by the **User**'s standing transfer that the **Pot** did not earn. Ordinary savings — never spendable as **Reward**. | Leftover, unearned pot |
+
 ## Relationships
 
 - A **User** owns many **Habit Definitions**; deleting the **User** cascades.
@@ -86,6 +101,8 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 
 ## Flagged ambiguities
 
+- **"Focus Period"** is not a goal and must not be named one in code or UI. It sets a *scope* and an *end date*; the number a **User** reaches is an outcome, not a threshold they are told to hit. The distinction is what keeps `metrics/` goal-free while motivation lives in its own slice.
+- **"Pot"** is money, never points. If it is ever rendered as an abstract score it has become the gamification that [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md) explicitly rejected.
 - **"Habit"** is overloaded in code and UI: sometimes it means a **Habit Definition** (the catalogue item), sometimes an **Entry** (the occurrence). Prefer the explicit terms; reserve bare "habit" for casual UI copy only.
 - **"Type"** in code (`HabitType`, `type` column) means **Archetype**. Prefer **Archetype** in domain conversation to avoid colliding with TypeScript's "type".
 - **"Bad habit"** appears in UI ("Bad habit total cost"); the canonical term is **Negative Habit**. The UI string can stay since "bad" reads more naturally to end users, but specs and code should say **Negative Habit**.

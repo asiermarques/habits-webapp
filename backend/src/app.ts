@@ -78,7 +78,7 @@ export function createApp() {
       process.env.FRONTEND_DIST_DIR ?? path.resolve(__dirname, '../../frontend/dist');
     console.log(`[static] Serving frontend from ${frontendDist}`);
     app.use(express.static(frontendDist));
-    app.get('*', (_req, res) => {
+    app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(frontendDist, 'index.html'));
     });
   }

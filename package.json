@@ -21,7 +21,12 @@
     "test:e2e:install": "playwright install --with-deps chromium"
   },
   "devDependencies": {
-    "@playwright/test": "^1.59.1",
-    "concurrently": "^9.2.1"
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^10.0.7"
+  },
+  "allowScripts": {
+    "better-sqlite3": true,
+    "esbuild": true,
+    "protobufjs": true
   }
 }

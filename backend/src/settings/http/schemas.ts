@@ -7,7 +7,7 @@ export const setCurrencySchema = z.object({
     .string()
     .refine(
       (v) => (SUPPORTED_CURRENCIES as readonly string[]).includes(v),
-      { message: `currency must be one of: ${SUPPORTED_CURRENCIES.join(', ')}` },
+      { error: `currency must be one of: ${SUPPORTED_CURRENCIES.join(', ')}` },
     )
     .transform((v) => v as CurrencyCode),
 });
@@ -17,7 +17,7 @@ export const setLocaleSchema = z.object({
     .string()
     .refine(
       (v) => (SUPPORTED_LOCALES as readonly string[]).includes(v),
-      { message: `locale must be one of: ${SUPPORTED_LOCALES.join(', ')}` },
+      { error: `locale must be one of: ${SUPPORTED_LOCALES.join(', ')}` },
     )
     .transform((v) => v as LocaleCode),
 });

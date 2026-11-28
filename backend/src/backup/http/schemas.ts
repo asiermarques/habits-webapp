@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { requiredError } from '../../shared/middleware/validate.js';
 import { ISO_DATE_RE } from '../../shared/domain/value-objects/IsoDate.js';
 import { BACKUP_VERSION } from '@habitsapp/shared';
 
 export const exportQuerySchema = z.object({
-  userId: z.coerce.number({ invalid_type_error: 'userId is required' }).int(),
+  userId: z.coerce.number({ error: 'userId is required' }).int(),
 });
 
 const backupHabitSchema = z.object({
@@ -16,7 +17,7 @@ const backupHabitSchema = z.object({
 const backupEntrySchema = z.object({
   habitName: z.string().min(1),
   date: z.string().regex(ISO_DATE_RE, 'date must be YYYY-MM-DD'),
-  data: z.object({}).passthrough(),
+  data: z.looseObject({}),
 });
 
 // Validates the whole bundle up-front so import never half-applies on a bad row.
@@ -25,7 +26,7 @@ const backupEntrySchema = z.object({
 // domain import.
 export const importBodySchema = z
   .object({
-    userId: z.number({ required_error: 'userId is required' }).int(),
+    userId: z.number({ error: requiredError('userId is required') }).int(),
     version: z.number().int(),
     exportedAt: z.string().optional(),
     habitDefinitions: z.array(backupHabitSchema),
@@ -34,7 +35,7 @@ export const importBodySchema = z
   .superRefine((bundle, ctx) => {
     if (bundle.version !== BACKUP_VERSION) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `unsupported backup version ${bundle.version} (expected ${BACKUP_VERSION})`,
         path: ['version'],
       });
@@ -43,7 +44,7 @@ export const importBodySchema = z
     const typeByName = new Map(bundle.habitDefinitions.map((d) => [d.name, d.type]));
     if (typeByName.size !== bundle.habitDefinitions.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'duplicate habit definition names in backup',
         path: ['habitDefinitions'],
       });
@@ -53,7 +54,7 @@ export const importBodySchema = z
       const type = typeByName.get(entry.habitName);
       if (!type) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `entry references unknown habit "${entry.habitName}"`,
           path: ['entries', i, 'habitName'],
         });
@@ -62,14 +63,14 @@ export const importBodySchema = z
       const data = entry.data as Record<string, unknown>;
       if (type === 'workout' && (typeof data.duration !== 'number' || data.duration <= 0)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'workout entries require a positive `duration`',
           path: ['entries', i, 'data', 'duration'],
         });
       }
       if (type === 'writing' && (typeof data.words !== 'number' || data.words < 0)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'writing entries require a non-negative `words`',
           path: ['entries', i, 'data', 'words'],
         });

@@ -7,10 +7,10 @@ This document decribe the architecture behind of the codebase: structure, conven
 | Concern | Choice | Why |
 |---|---|---|
 | Backend runtime | Node.js (ESM, `"type": "module"`) | Single language across stack |
-| HTTP framework | Express 4 | Minimal, well-known, easy to navigate |
+| HTTP framework | Express 5 | Minimal, well-known, easy to navigate |
 | Database | SQLite via `better-sqlite3` (WAL + `foreign_keys=ON`) | Zero-ops; single-instance app |
 | ORM / migrations | Drizzle + `drizzle-kit` | Typed schema, lightweight runtime |
-| Frontend | React 18 + Vite 5 | Fast dev loop; ESM end-to-end |
+| Frontend | React 19 + Vite 8 | Fast dev loop; ESM end-to-end |
 | Styling | Tailwind v4 + shadcn primitives | v4 reads config from CSS (`@theme inline` in `index.css`) — **no `tailwind.config.js`** |
 | Data fetching | TanStack Query | Caching + global mutation-error toasts via `MutationCache` |
 | Validation | Zod via `validateBody` / `validateQuery` middleware | Single way to validate; never hand-roll `req.body` checks |
@@ -210,7 +210,7 @@ The frontend never hardcodes the prefix per call: `apiFetch` prepends `/api` onc
 ## Backend runtime
 
 - **Config**: `dotenv` loads `backend/.env`. Variables: `PORT` (default 3001), `DATABASE_URL` (default `./habits.db`), `CORS_ORIGIN` (default `http://localhost:5173`), `FRONTEND_DIST_DIR` (production only), `GATE_PASSWORD` + `SESSION_SECRET` (instance gate, see below), and the standard `OTEL_*` vars (telemetry, see below)
-- **Production static serving**: when `NODE_ENV=production`, `createApp()` registers `express.static(FRONTEND_DIST_DIR)` *after* the API routes and a catch-all `GET *` that serves `index.html` for React Router deep links. In other environments unknown routes return 404
+- **Production static serving**: when `NODE_ENV=production`, `createApp()` registers `express.static(FRONTEND_DIST_DIR)` *after* the API routes and a catch-all `GET /{*splat}` that serves `index.html` for React Router deep links. In other environments unknown routes return 404
 
 ### Instance password gate
 
@@ -241,7 +241,7 @@ An optional OpenTelemetry layer that exports backend traces/metrics/logs to a ma
 
 ## Frontend
 
-- Build: Vite 5 (port 5173); plugins `@vitejs/plugin-react`, `@tailwindcss/vite`
+- Build: Vite 8 (port 5173); plugins `@vitejs/plugin-react`, `@tailwindcss/vite`
 - Path alias `@/*` → `src/*` (defined in both `tsconfig.json` and `vite.config.ts`)
 
 ### Provider stack

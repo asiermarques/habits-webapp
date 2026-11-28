@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requiredError } from '../../shared/middleware/validate.js';
 import { ISO_DATE_RE } from '../../shared/domain/value-objects/IsoDate.js';
 
 export const PAGE_SIZE = 15;
@@ -25,7 +26,7 @@ const cursorSchema = z
   });
 
 export const listQuerySchema = z.object({
-  userId: z.coerce.number({ invalid_type_error: 'userId is required' }).int(),
+  userId: z.coerce.number({ error: 'userId is required' }).int(),
   habitDefinitionId: z.coerce.number().int().optional(),
   cursor: cursorSchema,
   limit: z.coerce
@@ -38,12 +39,12 @@ export const listQuerySchema = z.object({
 });
 
 export const createEntrySchema = z.object({
-  habitDefinitionId: z.number({ required_error: 'habitDefinitionId is required' }).int(),
-  userId: z.number({ required_error: 'userId is required' }).int(),
+  habitDefinitionId: z.number({ error: requiredError('habitDefinitionId is required') }).int(),
+  userId: z.number({ error: requiredError('userId is required') }).int(),
   date: z
-    .string({ required_error: 'date is required' })
+    .string({ error: requiredError('date is required') })
     .regex(ISO_DATE_RE, 'date must be YYYY-MM-DD'),
-  data: z.object({}).passthrough(),
+  data: z.looseObject({}),
   // Opaque, client-generated (002-entry-sync-protocol). Optional so a
   // pre-upgrade client's queued backlog still drains keyless.
   idempotencyKey: z.string().optional(),
@@ -52,11 +53,11 @@ export const createEntrySchema = z.object({
 export const updateEntrySchema = z
   .object({
     date: z.string().regex(ISO_DATE_RE, 'date must be YYYY-MM-DD').optional(),
-    data: z.object({}).passthrough().optional(),
+    data: z.looseObject({}).optional(),
     idempotencyKey: z.string().optional(),
   })
   .refine((v) => v.date !== undefined || v.data !== undefined, {
-    message: 'at least one of date or data must be provided',
+    error: 'at least one of date or data must be provided',
   });
 
 // DELETE carries no required body; a pre-upgrade client sends none at all.

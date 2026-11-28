@@ -33,8 +33,17 @@ describe('install dismissal persistence', () => {
 });
 
 describe('isStandalone', () => {
+  // jsdom doesn't implement matchMedia, so there is nothing to spy on — stub
+  // the global instead (vi.spyOn throws on an undefined property).
+  const matchMedia = vi.fn<(query: string) => MediaQueryList>();
+
   beforeEach(() => {
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
+    matchMedia.mockReturnValue({ matches: false } as MediaQueryList);
+    vi.stubGlobal('matchMedia', matchMedia);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('is false in a normal browser tab', () => {
@@ -42,7 +51,7 @@ describe('isStandalone', () => {
   });
 
   it('is true when launched in standalone display mode', () => {
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    matchMedia.mockReturnValue({ matches: true } as MediaQueryList);
     expect(isStandalone()).toBe(true);
   });
 

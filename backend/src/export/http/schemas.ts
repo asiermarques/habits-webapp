@@ -6,11 +6,11 @@ const isoDateField = (label: string) =>
 
 export const exportQuerySchema = z
   .object({
-    userId: z.coerce.number({ invalid_type_error: 'userId is required' }).int(),
+    userId: z.coerce.number({ error: 'userId is required' }).int(),
     from: isoDateField('from'),
     to: isoDateField('to'),
   })
   .refine(({ from, to }) => from <= to, {
-    message: 'from must be on or before to',
+    error: 'from must be on or before to',
     path: ['from'],
   });
