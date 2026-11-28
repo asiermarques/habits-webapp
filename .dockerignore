@@ -31,7 +31,7 @@ test-results
 coverage
 
 # CI configuration
-.circleci
+.github
 
 # Playwright config (not needed inside image)
 playwright.config.ts

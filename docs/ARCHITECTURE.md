@@ -385,7 +385,7 @@ The shared package is **not** built — its TypeScript is loaded at runtime via 
 
 ## CI
 
-CircleCI (`.circleci/config.yml`) runs two sequential jobs on every push.
+GitHub Actions (`.github/workflows/ci.yml`) runs two sequential jobs on every push: `test` (typecheck, unit tests, build) and then `e2e` (Playwright; the HTML report and test results are uploaded as workflow artifacts).
 
 ## Commands
 

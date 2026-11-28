@@ -1,6 +1,6 @@
 # Habits
 
-[![CircleCI](https://dl.circleci.com/status-badge/img/gh/asiermarques/habits-webapp/tree/main.svg?style=svg)](https://dl.circleci.com/status-badge/redirect/gh/asiermarques/habits-webapp/tree/main)
+[![CI](https://github.com/asiermarques/habits-webapp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/asiermarques/habits-webapp/actions/workflows/ci.yml)
 
 A simple, mobile-first web app for tracking habits across multiple users — without accounts, logins, or paywalls. Built to consolidate the habits that no single off-the-shelf tracker handled well, and to surface weekly and monthly summaries that inform real lifestyle changes.
 
