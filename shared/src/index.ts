@@ -131,6 +131,10 @@ export type CreateEntryBody = {
   userId: number;
   date: string;
   data: EntryData;
+  // The User's local day the Entry was logged on. Feeds the Reward Accrual
+  // Window; the server cannot derive it (created_at is UTC and, offline, the
+  // sync moment).
+  recordedOn?: string;
   // Opaque, client-generated (002-entry-sync-protocol, GRISK-001). Identifies
   // the *change*, never the Entry — never derived from Entry Data.
   idempotencyKey?: string;
@@ -139,6 +143,8 @@ export type CreateEntryBody = {
 export type UpdateEntryBody = {
   date?: string;
   data?: EntryData;
+  // Applied only when `date` actually changes (a re-dated Entry is re-recorded).
+  recordedOn?: string;
   idempotencyKey?: string;
 };
 
@@ -296,4 +302,58 @@ export type ImportResult = {
 // needs refetching; the format is not part of the contract, so never parse it.
 export type DataVersionResponse = {
   version: string;
+};
+
+// Type-only (erased at runtime, so Node never has to resolve it): the prompt
+// shape is owned by the pure settlement module in ./pot.ts.
+import type { TransferPrompt, TransferPromptStatus } from './pot.js';
+export type { TransferPrompt, TransferPromptStatus };
+
+// --- Rewards ---
+// A Reward answers "what is this habit for?": a named thing with a price that
+// a single positive Habit Definition accrues money toward (ADR 0005). Money
+// amounts are in the global Currency.
+export type RewardStatus = 'active' | 'achieved' | 'abandoned';
+
+export type Reward = {
+  id: number;
+  userId: number;
+  habitDefinitionId: number | null;
+  name: string;
+  price: number;
+  tariff: number;
+  status: RewardStatus;
+  startDate: string; // YYYY-MM-DD, the User's local creation day
+  createdAt: string;
+};
+
+// A Reward as listed: `pot` is the derived money accrued so far, in the global
+// Currency, windowed against the User's local `today`.
+export type RewardWithPot = Reward & { pot: number };
+
+// An active Reward as listed. Besides the derived `pot`, it carries what a
+// client needs to recompute the Pot with its own pending offline Entry changes
+// applied (BR-007): the dates of the Entries inside the Accrual Window (one per
+// Entry) and the Tariffs it used to have.
+export type ActiveReward = RewardWithPot & {
+  earningDates: string[];
+  previousTariffs: { until: string; tariff: number }[];
+  prompts: TransferPromptStatus[];
+};
+
+
+// An entry of the Reward history. `habitName` says what the Reward was for; it
+// is null only when the habit was deleted before the name could be kept.
+export type RewardHistoryItem = RewardWithPot & {
+  habitName: string | null;
+  prompts: TransferPromptStatus[];
+};
+
+export type CreateRewardInput = {
+  userId: number;
+  habitDefinitionId: number;
+  name: string;
+  price: number;
+  tariff: number;
+  startDate: string; // YYYY-MM-DD, the User's local today
 };

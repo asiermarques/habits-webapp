@@ -1,0 +1,1 @@
+ALTER TABLE `rewards` ADD `closed_on` text;

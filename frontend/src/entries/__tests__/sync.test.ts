@@ -56,6 +56,8 @@ describe('drainPendingEntries', () => {
     expect(getPendingEntries()).toEqual([]);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['entries'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['metrics'] });
+    // The Pot is derived from Entries, so a drain that pushed reconciles it too.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['rewards'] });
   });
 
   it('sends each pending entry as its own userId, unaffected by which user is active', async () => {

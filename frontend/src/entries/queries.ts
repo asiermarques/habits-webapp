@@ -25,6 +25,7 @@ import {
 } from './offlineStore';
 import { useSyncExternalStore } from 'react';
 import { habitDefinitionsKey } from '@/habits/queries';
+import { todayIso } from './date';
 import { isSyncFailing, subscribeSyncStatus } from './syncStatus';
 
 export type EntriesPageResponse = {
@@ -62,6 +63,8 @@ export function useEntriesInfinite({ userId, habitDefinitionId }: Filters) {
 function invalidateEntries(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ['entries'] });
   qc.invalidateQueries({ queryKey: ['metrics'] });
+  // The Pot is derived from Entries, like metrics.
+  qc.invalidateQueries({ queryKey: ['rewards'] });
 }
 
 export function useCreateEntry() {
@@ -73,7 +76,9 @@ export function useCreateEntry() {
     // 'always' lets it run unconditionally and treats apiFetch's real
     // fetch() failure as the offline signal instead.
     networkMode: 'always',
-    mutationFn: async (body: CreateEntryBody) => {
+    mutationFn: async (input: CreateEntryBody) => {
+      // Stamped once, when the User logs it — never when a queued create syncs.
+      const body: CreateEntryBody = { ...input, recordedOn: todayIso() };
       try {
         return await apiFetch<Entry>('/entries', { method: 'POST', body });
       } catch (err) {
@@ -92,6 +97,7 @@ export function useCreateEntry() {
           type,
           date: body.date,
           data: body.data,
+          recordedOn: body.recordedOn,
         });
         return pendingEntryToEntry(record);
       }
@@ -172,14 +178,18 @@ export function useUpdateEntry() {
         amendPendingEntryCreate(id, { date, data });
         return { synced: false as const };
       }
+      const recordedOn = todayIso();
       try {
-        const entry = await apiFetch<Entry>(`/entries/${id}`, { method: 'PUT', body: { date, data } });
+        const entry = await apiFetch<Entry>(`/entries/${id}`, {
+          method: 'PUT',
+          body: { date, data, recordedOn },
+        });
         return { synced: true as const, entry };
       } catch (err) {
         if (!(err instanceof OfflineError)) throw err;
         // habitDefinitionId/type ride along so a vanished target can be
         // re-created later (002-entry-sync-protocol US-004).
-        addPendingEntryUpdate({ entryId: id, userId, habitDefinitionId, type, date, data });
+        addPendingEntryUpdate({ entryId: id, userId, habitDefinitionId, type, date, data, recordedOn });
         return { synced: false as const };
       }
     },

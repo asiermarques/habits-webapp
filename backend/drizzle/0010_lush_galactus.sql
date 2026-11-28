@@ -1,0 +1,1 @@
+ALTER TABLE `entries` ADD `recorded_on` text;

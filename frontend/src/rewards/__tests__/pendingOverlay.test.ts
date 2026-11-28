@@ -1,0 +1,263 @@
+import { describe, it, expect } from 'vitest';
+import type { ActiveReward } from '@habitsapp/shared';
+import type { PendingEntryOp, PendingEntryRecord } from '@/entries/offlineStore';
+import { overlayPendingPot, totalToMove, totalTransferred } from '../pendingOverlay';
+
+// 2026-11-16 is a Monday. The week 16–22 settles on Monday 2026-11-23.
+const TODAY = '2026-11-23';
+
+function reward(overrides: Partial<ActiveReward> = {}): ActiveReward {
+  return {
+    id: 1,
+    userId: 1,
+    habitDefinitionId: 10,
+    name: 'New trainers',
+    price: 120,
+    tariff: 3,
+    status: 'active',
+    startDate: '2026-11-16',
+    pot: 0,
+    earningDates: [],
+    previousTariffs: [],
+    prompts: [],
+    createdAt: '',
+    ...overrides,
+  };
+}
+
+function pendingCreate(overrides: Partial<PendingEntryRecord> = {}): PendingEntryRecord {
+  const date = overrides.date ?? '2026-11-19';
+  return {
+    localId: -1,
+    userId: 1,
+    habitDefinitionId: 10,
+    type: 'workout',
+    date,
+    data: { duration: 30 },
+    createdAt: '',
+    recordedOn: date,
+    ...overrides,
+  };
+}
+
+function pendingDelete(overrides: Partial<Extract<PendingEntryOp, { kind: 'delete' }>> = {}) {
+  return {
+    kind: 'delete',
+    entryId: 50,
+    userId: 1,
+    habitDefinitionId: 10,
+    type: 'workout',
+    date: '2026-11-19',
+    data: { duration: 30 },
+    ...overrides,
+  } as PendingEntryOp;
+}
+
+describe('overlayPendingPot', () => {
+  it('returns the server Pot untouched when nothing is pending', () => {
+    const r = reward({ pot: 12, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'] });
+
+    expect(overlayPendingPot(r, [], [], TODAY)).toMatchObject({ pot: 12, pending: false });
+  });
+
+  it('counts a queued create that completes an Earning Week, marked as pending', () => {
+    const r = reward({ pot: 0, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'] });
+
+    const result = overlayPendingPot(r, [pendingCreate({ date: '2026-11-19' })], [], TODAY);
+
+    expect(result).toMatchObject({ pot: 12, pending: true });
+  });
+
+  it('removes a queued deletion from the Pot', () => {
+    const r = reward({ pot: 12, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'] });
+
+    const result = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-19' })], TODAY);
+
+    expect(result).toMatchObject({ pot: 0, pending: true });
+  });
+
+  it('keeps a day complete when a deleted Entry shared it with another', () => {
+    const r = reward({
+      pot: 12,
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-19'],
+    });
+
+    const result = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-19' })], TODAY);
+
+    expect(result).toMatchObject({ pot: 12, pending: true });
+  });
+
+  it('does not let a queued create recorded outside the Accrual Window earn', () => {
+    const r = reward({ earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'] });
+    const late = pendingCreate({ date: '2026-11-19', recordedOn: '2026-11-22' });
+
+    expect(overlayPendingPot(r, [late], [], TODAY)).toMatchObject({ pot: 0, pending: true });
+  });
+
+  it('ignores a queued create dated before the Reward started', () => {
+    const r = reward({ earningDates: [] });
+    const early = pendingCreate({ date: '2026-11-10' });
+
+    expect(overlayPendingPot(r, [early], [], TODAY)).toMatchObject({ pot: 0, pending: true });
+  });
+
+  it('does not reduce the Pot for a deleted Entry that never earned', () => {
+    const r = reward({ pot: 12, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'] });
+
+    // 2026-11-20 is not an earning date (it was recorded late), so deleting it changes nothing.
+    const result = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-20' })], TODAY);
+
+    expect(result.pot).toBe(12);
+  });
+
+  it('ignores pending changes that belong to another habit', () => {
+    const r = reward({ pot: 0, earningDates: ['2026-11-16'] });
+
+    const result = overlayPendingPot(r, [pendingCreate({ habitDefinitionId: 99 })], [], TODAY);
+
+    expect(result).toMatchObject({ pot: 0, pending: false });
+  });
+
+  it('settles each week at the Tariff it had', () => {
+    const r = reward({
+      tariff: 5,
+      previousTariffs: [{ until: '2026-11-23', tariff: 3 }],
+      pot: 0,
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'],
+    });
+
+    expect(overlayPendingPot(r, [pendingCreate({ date: '2026-11-19' })], [], TODAY).pot).toBe(12);
+  });
+
+  it('caps the Pot at the price', () => {
+    const r = reward({ price: 10, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'] });
+
+    expect(overlayPendingPot(r, [pendingCreate({ date: '2026-11-20' })], [], TODAY).pot).toBe(10);
+  });
+
+  it('does not include a week before it has settled on Monday', () => {
+    const r = reward({ earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'] });
+
+    const result = overlayPendingPot(r, [pendingCreate({ date: '2026-11-19' })], [], '2026-11-22');
+
+    expect(result).toMatchObject({ pot: 0, pending: true });
+  });
+
+  it('flags a queued edit as pending without guessing its effect', () => {
+    const r = reward({ pot: 12, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'] });
+    const edit = {
+      kind: 'update',
+      entryId: 50,
+      userId: 1,
+      habitDefinitionId: 10,
+      type: 'workout',
+      date: '2026-11-20',
+      data: { duration: 45 },
+    } as PendingEntryOp;
+
+    expect(overlayPendingPot(r, [], [edit], TODAY)).toMatchObject({ pot: 12, pending: true });
+  });
+
+  describe('weekly transfer prompts', () => {
+    it('returns the server prompts untouched when nothing is pending', () => {
+      const prompts = [{ weekStart: '2026-11-16', amount: 15, transferred: false }];
+      const r = reward({ prompts });
+
+      expect(overlayPendingPot(r, [], [], TODAY).prompts).toEqual(prompts);
+    });
+
+    it('adds a prompt for a week a queued create turns into an Earning Week', () => {
+      const r = reward({ earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'], prompts: [] });
+
+      const result = overlayPendingPot(r, [pendingCreate({ date: '2026-11-19' })], [], TODAY);
+
+      expect(result.prompts).toEqual([{ weekStart: '2026-11-16', amount: 12, transferred: false }]);
+    });
+
+    it('removes the prompt of a week a queued deletion pushes below the minimum', () => {
+      const r = reward({
+        pot: 12,
+        earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'],
+        prompts: [{ weekStart: '2026-11-16', amount: 12, transferred: false }],
+      });
+
+      const result = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-19' })], TODAY);
+
+      expect(result.prompts).toEqual([]);
+    });
+
+    it('caps the optimistic prompt at the price', () => {
+      const r = reward({ price: 10, earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'] });
+
+      const result = overlayPendingPot(r, [pendingCreate({ date: '2026-11-20' })], [], TODAY);
+
+      expect(result.prompts).toEqual([{ weekStart: '2026-11-16', amount: 10, transferred: false }]);
+    });
+  });
+
+  describe('transfers already marked', () => {
+    it('keeps a marked week as recorded when a queued deletion would lower it', () => {
+      const r = reward({
+        pot: 12,
+        earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'],
+        prompts: [{ weekStart: '2026-11-16', amount: 12, transferred: true }],
+      });
+
+      const result = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-19' })], TODAY);
+
+      expect(result.prompts).toEqual([{ weekStart: '2026-11-16', amount: 12, transferred: true }]);
+    });
+
+    it('leaves a marked week marked while recomputing the unmarked ones', () => {
+      const r = reward({
+        earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-23', '2026-11-24', '2026-11-25'],
+        prompts: [{ weekStart: '2026-11-16', amount: 12, transferred: true }],
+      });
+
+      const result = overlayPendingPot(r, [pendingCreate({ date: '2026-11-26' })], [], '2026-11-30');
+
+      expect(result.prompts).toEqual([
+        { weekStart: '2026-11-16', amount: 12, transferred: true },
+        { weekStart: '2026-11-23', amount: 12, transferred: false },
+      ]);
+    });
+  });
+});
+
+describe('the transferred floor', () => {
+  it('never lets the optimistic Pot drop below what was already transferred', () => {
+    // Week A has 5 earning days and 15 of it is marked as moved. Two queued
+    // deletions would take the week below the minimum, but 15 has really left.
+    const r = reward({
+      pot: 15,
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'],
+      prompts: [{ weekStart: '2026-11-16', amount: 15, transferred: true }],
+    });
+
+    const result = overlayPendingPot(
+      r,
+      [],
+      [pendingDelete({ entryId: 1, date: '2026-11-16' }), pendingDelete({ entryId: 2, date: '2026-11-17' })],
+      TODAY,
+    );
+
+    expect(result.pot).toBe(15);
+    expect(result.prompts).toEqual([{ weekStart: '2026-11-16', amount: 15, transferred: true }]);
+  });
+});
+
+describe('totals', () => {
+  const prompts = [
+    { weekStart: '2026-11-09', amount: 15, transferred: true },
+    { weekStart: '2026-11-16', amount: 12, transferred: false },
+    { weekStart: '2026-11-23', amount: 5, transferred: false },
+  ];
+
+  it('pending to move adds up only the unmarked prompts', () => {
+    expect(totalToMove(prompts)).toBe(17);
+  });
+
+  it('transferred adds up only the marked prompts', () => {
+    expect(totalTransferred(prompts)).toBe(15);
+  });
+});

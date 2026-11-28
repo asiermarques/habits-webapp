@@ -9,6 +9,7 @@ import {
   entryCustomData,
   appSettings,
   appliedIdempotencyKeys,
+  rewards,
 } from './shared/db/schema.js';
 import { runMigrations } from './shared/db/migrate.js';
 
@@ -19,6 +20,7 @@ beforeEach(() => {
   db.delete(entryWorkoutData).run();
   db.delete(entryWritingData).run();
   db.delete(entryCustomData).run();
+  db.delete(rewards).run();
   db.delete(entries).run();
   db.delete(habitDefinitions).run();
   db.delete(users).run();

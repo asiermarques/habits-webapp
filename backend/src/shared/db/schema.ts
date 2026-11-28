@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { integer, sqliteTable, text, real } from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, sqliteTable, text, real } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -37,6 +37,13 @@ export const entries = sqliteTable('entries', {
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
   date: text('date').notNull(), // ISO YYYY-MM-DD
+  // The User's local day the Entry was logged (or last re-dated) on, sent by the
+  // client. The Reward Accrual Window compares it with `date`: `created_at` is
+  // server UTC and, for an Entry queued offline, the sync moment, so neither can
+  // answer "was this logged within a day of its date?". NULL (legacy rows,
+  // backup restores, keyless clients) means "no reliable record" and is treated
+  // as inside the window.
+  recordedOn: text('recorded_on'),
   createdAt: text('created_at')
     .notNull()
     .default(sql`(CURRENT_TIMESTAMP)`),
@@ -115,3 +122,78 @@ export const dataVersions = sqliteTable('data_versions', {
 });
 
 export type DbDataVersion = typeof dataVersions.$inferSelect;
+
+// A Reward: what a positive Habit Definition is "for" (ADR 0005). `startDate`
+// is the User's local creation day (accrual counts from it). The FK is
+// nullable with SET NULL so a Reward outlives its habit and stays in the
+// history after the habit is deleted. The Pot is never stored here — it is a
+// read model derived from Entries.
+export const rewards = sqliteTable('rewards', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  habitDefinitionId: integer('habit_definition_id').references(() => habitDefinitions.id, {
+    onDelete: 'set null',
+  }),
+  name: text('name').notNull(),
+  price: real('price').notNull(),
+  tariff: real('tariff').notNull(),
+  status: text('status', { enum: ['active', 'achieved', 'abandoned'] })
+    .notNull()
+    .default('active'),
+  startDate: text('start_date').notNull(), // ISO YYYY-MM-DD
+  // The Pot the Reward ended at, recorded when it leaves `active` (achieved or
+  // abandoned). Derived Pots can change when Entries are edited later; a closed
+  // Reward must keep what it reached. NULL while active.
+  finalPot: real('final_pot'),
+  // The User's local day the Reward left `active`. Weekly transfer prompts of a
+  // closed Reward are derived as of this day, so weeks that settle afterwards do
+  // not ask the User for money toward a Reward that is over. NULL while active
+  // (and on rows closed before this column existed).
+  closedOn: text('closed_on'),
+  // The habit's name, kept when its Habit Definition is deleted so the history
+  // can still say what the Reward was for. NULL otherwise: while the habit
+  // exists the history reads its current name.
+  habitName: text('habit_name'),
+  createdAt: text('created_at')
+    .notNull()
+    .default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+// Tariffs a Reward used to have. A row says "weeks starting before `untilWeek`
+// (a Monday) were earned at `tariff`", so a Tariff edit never rewrites settled
+// weeks. Configuration, not accrual state: the Pot stays derived (BR-004).
+export const rewardTariffHistory = sqliteTable(
+  'reward_tariff_history',
+  {
+    rewardId: integer('reward_id')
+      .notNull()
+      .references(() => rewards.id, { onDelete: 'cascade' }),
+    untilWeek: text('until_week').notNull(), // ISO Monday, exclusive
+    tariff: real('tariff').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.rewardId, t.untilWeek] })],
+);
+
+// A weekly transfer prompt the User has marked as transferred: the week it was
+// for and the full amount, recorded as it stood. Command state, not accrual
+// state — marking never touches the Pot (BR-005), and a marked amount is never
+// altered by later recalculations (BR-009).
+export const rewardTransfers = sqliteTable(
+  'reward_transfers',
+  {
+    rewardId: integer('reward_id')
+      .notNull()
+      .references(() => rewards.id, { onDelete: 'cascade' }),
+    weekStart: text('week_start').notNull(), // ISO Monday
+    amount: real('amount').notNull(),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [primaryKey({ columns: [t.rewardId, t.weekStart] })],
+);
+
+export type DbReward = typeof rewards.$inferSelect;
+export type DbInsertReward = typeof rewards.$inferInsert;

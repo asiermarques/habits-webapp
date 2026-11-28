@@ -12,6 +12,8 @@ export type InsertInput = {
   userId: number;
   date: string;
   data: EntryData;
+  // The User's local day the Entry was logged on; feeds the Reward Accrual Window.
+  recordedOn?: string;
   // Opaque, client-generated (002-entry-sync-protocol, GRISK-001). When set
   // and already recorded, the repository replays the original outcome
   // instead of re-applying the push.
@@ -20,6 +22,8 @@ export type InsertInput = {
 
 export type UpdateInput = {
   date?: string;
+  // Replaces the recorded day when the Entry is re-dated.
+  recordedOn?: string;
   data?: EntryData;
   idempotencyKey?: string;
 };

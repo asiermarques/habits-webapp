@@ -80,6 +80,7 @@ async function attemptVanishedUpdateRecreate(
     userId: op.userId,
     date: op.date,
     data: op.data,
+    recordedOn: op.recordedOn,
     idempotencyKey: op.idempotencyKey,
   };
 
@@ -120,6 +121,7 @@ export async function drainPendingEntries(qc: QueryClient): Promise<void> {
       userId: record.userId,
       date: record.date,
       data: record.data,
+      recordedOn: record.recordedOn,
       idempotencyKey: record.idempotencyKey,
     };
     try {
@@ -149,7 +151,12 @@ export async function drainPendingEntries(qc: QueryClient): Promise<void> {
     for (const op of getPendingOps()) {
       try {
         if (op.kind === 'update') {
-          const body: UpdateEntryBody = { date: op.date, data: op.data, idempotencyKey: op.idempotencyKey };
+          const body: UpdateEntryBody = {
+            date: op.date,
+            data: op.data,
+            recordedOn: op.recordedOn,
+            idempotencyKey: op.idempotencyKey,
+          };
           await apiFetch(`/entries/${op.entryId}`, { method: 'PUT', body });
         } else {
           const body: DeleteEntryBody = { idempotencyKey: op.idempotencyKey };
@@ -188,6 +195,8 @@ export async function drainPendingEntries(qc: QueryClient): Promise<void> {
   if (pushedAny) {
     qc.invalidateQueries({ queryKey: ['entries'] });
     qc.invalidateQueries({ queryKey: ['metrics'] });
+    // The Pot is derived from Entries: reconcile the optimistic figure.
+    qc.invalidateQueries({ queryKey: ['rewards'] });
   }
 
   // A run that hit at least one transient failure (5xx, or anything else

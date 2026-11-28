@@ -56,20 +56,22 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 | **Currency** | The ISO code (`EUR`, `USD`, `GBP`, `JPY`, `CHF`, `CAD`, `AUD`) used to render **Cost Spent**. Default `EUR`. | Money unit           |
 | **Backup**   | A portable JSON bundle of one **User**'s **Habit Definitions** and **Entries**, used to export and re-import their data. **Entries** reference their **Habit Definition** by name. | Dump, snapshot, archive |
 
-## Focus Periods
+## Rewards
 
-> **Decided, not yet implemented.** These terms are canonical from now on, but no code implements them yet. See [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md) and the "Decided, not yet implemented" section of [`PRODUCT.md`](./PRODUCT.md).
+> **Implemented.** See [ADR 0005](./adr/0005-per-habit-rewards-with-weekly-transfer.md) (which partially supersedes [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md)) and [`PRODUCT.md`](./PRODUCT.md). **Weekly Transfer Prompt** and **Pending to Move** are working names, pending a glossary decision (`/firefly:ubiquitous-language`). **Continuous Reward** and **Priced Reward** are planned, not implemented yet (requirement 002, [ADR 0006](./adr/0006-add-a-continuous-reward-kind-and-count-marked-transfers-first.md)).
 
 | Term | Definition | Aliases to avoid |
 | ---- | ---------- | ---------------- |
-| **Focus Period** | A time-boxed commitment over one to three of a **User**'s **Habit Definitions**, with a start date, an end date, a **Tariff** and a **Reward**. One is active at a time. | Goal, challenge, sprint, streak, program |
-| **Complete Day** | A date within a **Focus Period** on which *every* **Habit Definition** in that Period has at least one **Entry**. Partial days do not exist — a day is Complete or it is not. | Successful day, hit, checked day |
+| **Reward** | What one positive **Habit Definition** is *for*, earning a **Tariff** per **Complete Day**; either a **Priced Reward** or a **Continuous Reward**. A habit has at most one active Reward of either kind. It has no end date and is **active**, **achieved** (a **Priced Reward** whose **Pot** reached the price) or **abandoned**. | Prize, goal, target, treat, objective |
+| **Priced Reward** | A **Reward** with a name and a price; achieved when its **Pot** reaches the price. | Purchase, item, target |
+| **Continuous Reward** | A **Reward** with only a **Tariff** — no name, no price — that is never achieved and never capped; the **User** decides freely what to do with what it earns. UI: "Continuous reward" (en), "Recompensa continua" (es). | Ahorro continuo, continuous saving, open reward, free saving |
+| **Tariff** | The per-**Complete Day** amount of a **Reward**, in the global **Currency**. An **Earning Week** accrues `tariff x complete_days` — the minimum is a gate, not a cap. | Rate, stake, bet, price |
+| **Pot** | The amount a **Reward** has accrued so far. Starts empty and is a **read model derived from Entries** — never stored accrual state. Never below what the **User** has already marked as transferred; capped at the price for a **Priced Reward** and uncapped for a **Continuous Reward** (where the UI calls it the total earned). | Balance, savings, score, points |
+| **Complete Day** | A date on which a **Reward**'s **Habit Definition** has at least one **Entry** inside the **Accrual Window**. | Successful day, hit, checked day |
 | **Accrual Window** | The 24 hours after a date during which an **Entry** still counts toward that date's **Complete Day**. Beyond it, the **Entry** is still valid — it simply earns nothing. Distinct from **Backfill**, which has no time limit for ordinary logging. | Grace period, late window |
-| **Earning Week** | A **Week** of a **Focus Period** that reached the minimum of 4 **Complete Days** and therefore accrues. A week below the minimum accrues nothing. Settles on **Monday**, because Sunday's **Entries** stay inside the **Accrual Window** until then. | Good week, successful week |
-| **Tariff** | The per-**Complete Day** amount, in the global **Currency**. An **Earning Week** accrues `tariff x complete_days` — the minimum is a gate, not a cap. | Rate, stake, bet, price |
-| **Pot** | The amount accrued so far in a **Focus Period**. Starts empty, only ever grows, and is a **read model derived from Entries** — never stored accrual state. | Balance, savings, score, points |
-| **Reward** | The named thing, with its price, that a **User** commits to at the moment a **Focus Period** is created. The **Pot** is progress toward its price, not a binary unlock. | Prize, goal, target, treat |
-| **Surplus** | Money moved into the savings pocket by the **User**'s standing transfer that the **Pot** did not earn. Ordinary savings — never spendable as **Reward**. | Leftover, unearned pot |
+| **Earning Week** | A **Week** that reached the minimum of 4 **Complete Days** (proportionally fewer in a **Reward**'s partial first week) and therefore accrues. A week below the minimum accrues nothing. Settles on **Monday**, because Sunday's **Entries** stay inside the **Accrual Window** until then. | Good week, successful week |
+| **Weekly Transfer Prompt** | The amount the app tells the **User** to move out of their everyday money after an **Earning Week** settles, for one **Reward**; where it goes is the **User**'s choice and is not recorded. The **User** marks it transferred, for its full amount only; a marked prompt keeps the amount recorded and is never altered afterwards. | Payment, deposit, standing transfer |
+| **Pending to Move** | The sum of a **Reward**'s unmarked **Weekly Transfer Prompts**. What has been marked is the **Reward**'s *transferred* total. Survives the **Reward** being achieved or abandoned. | Debt, balance due, surplus |
 
 ## Relationships
 
@@ -80,6 +82,7 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 - A **Habit Definition** with any **Entry** cannot change **Archetype** nor be deleted (HTTP 409).
 - Exactly one **User** is the **Default User**; deleting it promotes the next-oldest.
 - **Currency** is global — not per-**User**.
+- A positive **Habit Definition** has at most one active **Reward**, either a **Priced Reward** or a **Continuous Reward**. A **Continuous Reward** that gets a name and price becomes a **Priced Reward** and stays the same **Reward**; a **Priced Reward** switched to continuous is abandoned and a new **Continuous Reward** starts.
 
 ## Example dialogue
 
@@ -101,8 +104,9 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 
 ## Flagged ambiguities
 
-- **"Focus Period"** is not a goal and must not be named one in code or UI. It sets a *scope* and an *end date*; the number a **User** reaches is an outcome, not a threshold they are told to hit. The distinction is what keeps `metrics/` goal-free while motivation lives in its own slice.
+- **"Reward"** is not a goal and must not be named one in code or UI. It gives a *reason* to a habit; the number a **User** reaches is an outcome, not a threshold they are told to hit. The distinction is what keeps `metrics/` goal-free while motivation lives in its own slice.
 - **"Pot"** is money, never points. If it is ever rendered as an abstract score it has become the gamification that [ADR 0004](./adr/0004-focus-periods-with-a-monetary-reward-pot.md) explicitly rejected.
+- **"Ahorro continuo" / "saving"** was the interview's working name for the **Continuous Reward**. Avoid it: what a **Continuous Reward** earns may be spent, not saved, and "savings" is already an alias to avoid for **Pot**. Specs, code and UI copy say **Continuous Reward** ("Recompensa continua" in Spanish UI). A plain "Reward" in older specs means a **Priced Reward**.
 - **"Habit"** is overloaded in code and UI: sometimes it means a **Habit Definition** (the catalogue item), sometimes an **Entry** (the occurrence). Prefer the explicit terms; reserve bare "habit" for casual UI copy only.
 - **"Type"** in code (`HabitType`, `type` column) means **Archetype**. Prefer **Archetype** in domain conversation to avoid colliding with TypeScript's "type".
 - **"Bad habit"** appears in UI ("Bad habit total cost"); the canonical term is **Negative Habit**. The UI string can stay since "bad" reads more naturally to end users, but specs and code should say **Negative Habit**.

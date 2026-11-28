@@ -9,6 +9,8 @@ import { createHabitDefinitionsRouter } from './habit-definitions/http/routes.js
 import { DrizzleHabitDefinitionRepository } from './habit-definitions/infrastructure/DrizzleHabitDefinitionRepository.js';
 import { createEntriesRouter } from './entries/http/routes.js';
 import { DrizzleEntryRepository } from './entries/infrastructure/DrizzleEntryRepository.js';
+import { createRewardsRouter } from './rewards/http/routes.js';
+import { DrizzleRewardRepository } from './rewards/infrastructure/DrizzleRewardRepository.js';
 import { createMetricsRouter } from './metrics/http/routes.js';
 import { createExportRouter } from './export/http/routes.js';
 import { createBackupRouter } from './backup/http/routes.js';
@@ -44,7 +46,12 @@ export function createApp() {
   });
 
   const entryRepo = new DrizzleEntryRepository();
-  const habitRepo = new DrizzleHabitDefinitionRepository(entryRepo);
+  // The habit-definitions adapter abandons Rewards through an injected port, and
+  // the Reward adapter reads habits through another — hence the late binding.
+  const rewardRepo: DrizzleRewardRepository = new DrizzleRewardRepository({
+    findById: (id) => habitRepo.findById(id),
+  });
+  const habitRepo = new DrizzleHabitDefinitionRepository(entryRepo, rewardRepo);
   const userRepo = new DrizzleUserRepository({ seedFor: (id) => habitRepo.seedFor(id) });
 
   // All data-bearing endpoints live under /api so they never collide with the
@@ -61,6 +68,7 @@ export function createApp() {
   api.use('/users', createUsersRouter(userRepo));
   api.use('/habit-definitions', createHabitDefinitionsRouter(habitRepo));
   api.use('/entries', createEntriesRouter(entryRepo));
+  api.use('/rewards', createRewardsRouter(rewardRepo));
   api.use('/metrics', createMetricsRouter());
   api.use('/export', createExportRouter());
   api.use('/backup', createBackupRouter(habitRepo, entryRepo));

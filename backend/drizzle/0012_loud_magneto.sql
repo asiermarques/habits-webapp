@@ -1,0 +1,1 @@
+ALTER TABLE `rewards` ADD `habit_name` text;

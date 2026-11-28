@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Pencil, Trash2, Plus } from 'lucide-react';
+import { Pencil, Trash2, Plus, Gift } from 'lucide-react';
 import {
   HABIT_TYPES,
   type HabitDefinition,
   type HabitType,
+  type ActiveReward,
+  type CurrencyCode,
 } from '@habitsapp/shared';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,6 +27,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useUserContext } from '@/users/UserContext';
 import { t } from '@/lib/i18n';
+import { formatCurrency } from '@/lib/currency';
+import { useSettingsQuery } from '@/settings/queries';
+import { useRewardsQuery } from '@/rewards/queries';
+import { CreateRewardDialog } from '@/rewards/CreateRewardDialog';
+import { EditRewardDialog } from '@/rewards/EditRewardDialog';
 import { HabitForm } from './HabitForm';
 import {
   useCreateHabitDefinition,
@@ -53,6 +60,10 @@ export function HabitsSection() {
   const createHabit = useCreateHabitDefinition(userId);
   const updateHabit = useUpdateHabitDefinition(userId);
   const deleteHabit = useDeleteHabitDefinition(userId);
+  const { data: rewards = [] } = useRewardsQuery(userId);
+  const { data: settings } = useSettingsQuery();
+  const [rewardTarget, setRewardTarget] = useState<HabitDefinition | null>(null);
+  const [rewardBeingEdited, setRewardBeingEdited] = useState<ActiveReward | null>(null);
   const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' });
   const [pendingDelete, setPendingDelete] = useState<HabitDefinition | null>(null);
 
@@ -106,6 +117,13 @@ export function HabitsSection() {
                   <HabitRow
                     key={habit.id}
                     habit={habit}
+                    reward={rewards.find((r) => r.habitDefinitionId === habit.id)}
+                    currency={settings?.currency}
+                    onAddReward={() => setRewardTarget(habit)}
+                    onEditReward={() => {
+                      const r = rewards.find((r) => r.habitDefinitionId === habit.id);
+                      if (r) setRewardBeingEdited(r);
+                    }}
                     onEdit={() => setDialog({ kind: 'edit', habit })}
                     onDelete={() => setPendingDelete(habit)}
                     deletePending={deleteHabit.isPending}
@@ -159,6 +177,9 @@ export function HabitsSection() {
         </DialogContent>
       </Dialog>
 
+      <CreateRewardDialog habit={rewardTarget} onClose={() => setRewardTarget(null)} />
+      <EditRewardDialog reward={rewardBeingEdited} onClose={() => setRewardBeingEdited(null)} />
+
       <AlertDialog
         open={!!pendingDelete}
         onOpenChange={(o) => !o && setPendingDelete(null)}
@@ -195,21 +216,48 @@ export function HabitsSection() {
 
 type HabitRowProps = {
   habit: HabitDefinition;
+  reward?: ActiveReward;
+  onEditReward: () => void;
+  currency?: CurrencyCode;
+  onAddReward: () => void;
   onEdit: () => void;
   onDelete: () => void;
   deletePending: boolean;
 };
 
-function HabitRow({ habit, onEdit, onDelete, deletePending }: HabitRowProps) {
+function HabitRow({
+  habit,
+  reward,
+  currency,
+  onAddReward,
+  onEditReward,
+  onEdit,
+  onDelete,
+  deletePending,
+}: HabitRowProps) {
   return (
     <li className="flex items-center justify-between gap-2 px-3 py-2">
-      <span className="flex items-center gap-3 truncate">
+      <span className="flex min-w-0 items-center gap-3">
         <span
           aria-hidden
           className="inline-block h-3 w-3 shrink-0 rounded-full"
           style={{ backgroundColor: habit.color }}
         />
-        <span className="truncate">{habit.name}</span>
+        <span className="min-w-0">
+          <span className="block truncate">{habit.name}</span>
+          {reward && (
+            <button
+              type="button"
+              onClick={onEditReward}
+              aria-label={t('rewards.edit.aria', { name: reward.name })}
+              className="flex items-baseline gap-2 text-xs text-ink-soft tabular-nums hover:text-ink"
+            >
+              <Gift aria-hidden className="h-3 w-3 shrink-0 self-center" />
+              <span className="truncate">{reward.name}</span>
+              <span className="shrink-0">{formatCurrency(reward.price, currency)}</span>
+            </button>
+          )}
+        </span>
         {!habit.positive && (
           <span className="rounded-full bg-ember-tint px-2 py-0.5 text-xs font-medium text-ember">
             {t('settings.habits.negative')}
@@ -218,6 +266,16 @@ function HabitRow({ habit, onEdit, onDelete, deletePending }: HabitRowProps) {
       </span>
 
       <div className="flex shrink-0 items-center gap-1">
+        {habit.positive && !reward && (
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={onAddReward}
+            aria-label={t('rewards.add.aria', { habit: habit.name })}
+          >
+            <Gift className="h-4 w-4" />
+          </Button>
+        )}
         <Button size="icon" variant="ghost" onClick={onEdit} aria-label={`${t('settings.habits.edit')} ${habit.name}`}>
           <Pencil className="h-4 w-4" />
         </Button>

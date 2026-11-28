@@ -245,6 +245,7 @@ export class DrizzleEntryRepository implements EntryRepository {
           habitDefinitionId: input.habitDefinitionId,
           userId: input.userId,
           date: input.date,
+          recordedOn: input.recordedOn ?? null,
         })
         .returning()
         .get();
@@ -299,7 +300,16 @@ export class DrizzleEntryRepository implements EntryRepository {
       }
 
       if (patch.date !== undefined) {
-        tx.update(entries).set({ date: patch.date }).where(eq(entries.id, id)).run();
+        // Only a genuine re-date is "recorded again"; an edit that keeps the
+        // date must not refresh the day the Accrual Window is measured from.
+        const redated = patch.date !== existing.date;
+        tx.update(entries)
+          .set({
+            date: patch.date,
+            ...(redated && patch.recordedOn !== undefined && { recordedOn: patch.recordedOn }),
+          })
+          .where(eq(entries.id, id))
+          .run();
       }
 
       if (patch.data) {

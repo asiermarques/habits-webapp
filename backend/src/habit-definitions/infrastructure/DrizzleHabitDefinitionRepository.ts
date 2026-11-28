@@ -8,6 +8,7 @@ import { HabitDefinitionNotFoundError, HasEntriesError, UserNotFoundError } from
 import type { HabitDefinitionRepository, InsertInput } from '../domain/HabitDefinitionRepository.js';
 import type { EntryRepository } from '../../entries/domain/EntryRepository.js';
 import { bumpDataVersion, userScope } from '../../shared/db/dataVersion.js';
+import type { HabitRewardsPort } from './RewardsPort.js';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -42,7 +43,10 @@ function definitionsWithEntries(tx?: Tx): Set<number> {
 }
 
 export class DrizzleHabitDefinitionRepository implements HabitDefinitionRepository {
-  constructor(private readonly entryRepo?: EntryRepository) {}
+  constructor(
+    private readonly entryRepo?: EntryRepository,
+    private readonly rewards?: HabitRewardsPort,
+  ) {}
 
   listByUser(userId: number): HabitDefinition[] {
     const rows = db
@@ -114,6 +118,16 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
         .returning()
         .get();
 
+      // A negative habit can never carry a Reward: abandon it in the same
+      // transaction so the two cannot disagree.
+      if (existing.positive && !updated.positive && updated.userId !== null) {
+        this.rewards?.abandonActiveRewardOf(tx, {
+          id,
+          userId: updated.userId,
+          name: updated.name,
+        });
+      }
+
       // userId is nullable in the schema; a definition with no owner belongs to
       // no per-user scope, so there is nothing for another device to converge on.
       if (updated.userId !== null) bumpDataVersion(tx, userScope(updated.userId));
@@ -128,6 +142,16 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
       if (!row) throw new HabitDefinitionNotFoundError(id);
 
       if (this.entryRepo?.hasEntriesForDefinition(id)) throw new HasEntriesError();
+
+      // The Reward outlives its habit (FK is SET NULL) and stays in the history,
+      // so it is abandoned first, keeping the habit's name.
+      if (row.userId !== null) {
+        this.rewards?.abandonActiveRewardOf(
+          tx,
+          { id, userId: row.userId, name: row.name },
+          { keepHabitName: true },
+        );
+      }
 
       tx.delete(habitDefinitions).where(eq(habitDefinitions.id, id)).run();
 

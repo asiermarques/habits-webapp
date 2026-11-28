@@ -10,6 +10,7 @@ import {
 } from '../offlineStore';
 import { makeQueryClient } from '@/test/test-utils';
 import { apiFetch, OfflineError } from '@/lib/api';
+import { todayIso } from '../date';
 
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
@@ -54,6 +55,29 @@ describe('useCreateEntry offline behaviour', () => {
     expect(pending[0]).toMatchObject({ userId: 3, habitDefinitionId: 2, date: '2026-08-01', data: { duration: 30 } });
   });
 
+  it('sends the local day it was logged on, for the reward Accrual Window', async () => {
+    apiFetchMock.mockResolvedValueOnce({ id: 1, habitDefinitionId: 2, userId: 3, date: '2026-08-01', createdAt: 'now', type: 'workout', data: { duration: 30 } });
+
+    const { result } = renderHook(() => useCreateEntry(), { wrapper });
+    result.current.mutate({ habitDefinitionId: 2, userId: 3, date: '2026-08-01', data: { duration: 30 } });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(apiFetchMock).toHaveBeenCalledWith('/entries', {
+      method: 'POST',
+      body: expect.objectContaining({ date: '2026-08-01', recordedOn: todayIso() }),
+    });
+  });
+
+  it('remembers the day it was logged on, not the day it syncs, when queued offline', async () => {
+    apiFetchMock.mockRejectedValueOnce(new OfflineError());
+
+    const { result } = renderHook(() => useCreateEntry(), { wrapper });
+    result.current.mutate({ habitDefinitionId: 2, userId: 3, date: '2026-08-01', data: { duration: 30 } });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(getPendingEntries()[0]).toMatchObject({ recordedOn: todayIso() });
+  });
+
   it('fails the mutation when the local write itself fails, instead of reporting success', async () => {
     apiFetchMock.mockRejectedValueOnce(new OfflineError());
     const setItem = vi.spyOn(window.localStorage.__proto__, 'setItem').mockImplementation(() => {
@@ -93,6 +117,19 @@ describe('useUpdateEntry offline behaviour', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getPendingOps()).toEqual([]);
+  });
+
+  it('sends the day of the edit so a re-dated Entry gets a fresh recorded day', async () => {
+    apiFetchMock.mockResolvedValueOnce({ id: 5, habitDefinitionId: 2, userId: 3, date: '2026-08-02', createdAt: 'now', type: 'workout', data: { duration: 40 } });
+
+    const { result } = renderHook(() => useUpdateEntry(), { wrapper });
+    result.current.mutate({ id: 5, userId: 3, habitDefinitionId: 2, type: 'workout', date: '2026-08-02', data: { duration: 40 } });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(apiFetchMock).toHaveBeenCalledWith('/entries/5', {
+      method: 'PUT',
+      body: { date: '2026-08-02', data: { duration: 40 }, recordedOn: todayIso() },
+    });
   });
 
   it('queues an update against a synced Entry when the network is unreachable', async () => {

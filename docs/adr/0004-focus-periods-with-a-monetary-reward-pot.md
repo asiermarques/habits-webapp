@@ -1,11 +1,14 @@
 ---
 title: Introduce Focus Periods with a monetary reward pot, reversing "no goals or targets"
-status: Accepted
+status: Superseded
 date: 2026-08-21
 tags: [product, domain, engagement]
+superseded-by: 0005
 ---
 
 # 0004. Introduce Focus Periods with a monetary reward pot, reversing "no goals or targets"
+
+> **Partially superseded by [ADR 0005](./0005-per-habit-rewards-with-weekly-transfer.md).** The Reward is now per Habit Definition, with no end date, no habit cap and a weekly manual transfer instead of a standing transfer with Surplus. Everything else here stays in force.
 
 ## Context and problem statement
 

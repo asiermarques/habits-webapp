@@ -33,6 +33,9 @@ export type PendingEntryRecord = {
   date: string;
   data: EntryData;
   createdAt: string;
+  // The User's local day it was logged on (not the day it syncs) — the Reward
+  // Accrual Window depends on it. Optional: a pre-upgrade record lacks it.
+  recordedOn?: string;
   idempotencyKey?: string;
 };
 
@@ -57,6 +60,7 @@ export type PendingEntryOp =
       data: EntryData;
       habitDefinitionId?: number;
       type?: HabitType;
+      recordedOn?: string;
       idempotencyKey?: string;
     }
   | {
@@ -124,6 +128,7 @@ export type AddPendingEntryCreateInput = {
   type: HabitType;
   date: string;
   data: EntryData;
+  recordedOn?: string;
 };
 
 export function addPendingEntryCreate(input: AddPendingEntryCreateInput): PendingEntryRecord {
@@ -136,6 +141,7 @@ export function addPendingEntryCreate(input: AddPendingEntryCreateInput): Pendin
     date: input.date,
     data: input.data,
     createdAt: new Date().toISOString(),
+    recordedOn: input.recordedOn,
     idempotencyKey: crypto.randomUUID(),
   };
   writeState({ ...state, nextId: state.nextId - 1, entries: [...state.entries, record] });
@@ -182,6 +188,7 @@ export type AddPendingEntryUpdateInput = {
   type: HabitType;
   date: string;
   data: EntryData;
+  recordedOn?: string;
 };
 
 export function addPendingEntryUpdate(input: AddPendingEntryUpdateInput): void {

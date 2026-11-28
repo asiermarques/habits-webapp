@@ -45,6 +45,7 @@ export const createEntrySchema = z.object({
     .string({ error: requiredError('date is required') })
     .regex(ISO_DATE_RE, 'date must be YYYY-MM-DD'),
   data: z.looseObject({}),
+  recordedOn: z.string().regex(ISO_DATE_RE, 'recordedOn must be YYYY-MM-DD').optional(),
   // Opaque, client-generated (002-entry-sync-protocol). Optional so a
   // pre-upgrade client's queued backlog still drains keyless.
   idempotencyKey: z.string().optional(),
@@ -54,6 +55,7 @@ export const updateEntrySchema = z
   .object({
     date: z.string().regex(ISO_DATE_RE, 'date must be YYYY-MM-DD').optional(),
     data: z.looseObject({}).optional(),
+    recordedOn: z.string().regex(ISO_DATE_RE, 'recordedOn must be YYYY-MM-DD').optional(),
     idempotencyKey: z.string().optional(),
   })
   .refine((v) => v.date !== undefined || v.data !== undefined, {

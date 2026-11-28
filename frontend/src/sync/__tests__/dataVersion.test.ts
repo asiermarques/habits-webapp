@@ -58,7 +58,7 @@ describe('checkDataVersion', () => {
     await checkDataVersion(qc, 1);
 
     const roots = invalidate.mock.calls.map((c) => (c[0]?.queryKey as string[])[0]);
-    expect(roots).toEqual(['users', 'settings', 'habit-definitions', 'entries', 'metrics']);
+    expect(roots).toEqual(['users', 'settings', 'habit-definitions', 'entries', 'metrics', 'rewards']);
   });
 
   // The gate isn't data: re-checking it here would add a request to every

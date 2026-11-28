@@ -1,0 +1,167 @@
+// Pot settlement (ADR 0005). A pure, synchronous function of
+// (Entries, Reward configuration, today) — no I/O — so the backend read model
+// and the client's offline overlay run the very same rules.
+//
+// All dates are `YYYY-MM-DD` calendar days; arithmetic goes through UTC
+// midnights so a local time zone or DST shift can never move a day.
+
+// The minimum Complete Days for a full Monday–Sunday week.
+export const FULL_WEEK_MINIMUM = 4;
+
+// What the Pot needs to know about one Entry: the day it is for, and the User's
+// local day it was recorded on. An Entry earns only when it is recorded no later
+// than the day after its date (the Accrual Window).
+export type PotEntry = { date: string; recordedOn: string };
+
+// `tariff` is the Tariff in force now. `previousTariffs` lists the Tariffs it
+// replaced: each applies to the weeks that start before its `until` Monday
+// (so a Tariff change only reaches weeks that have not settled yet — settled
+// weeks keep the Tariff they settled with, which keeps the Pot a pure
+// derivation).
+export type PotReward = {
+  startDate: string;
+  tariff: number;
+  previousTariffs?: readonly { until: string; tariff: number }[];
+};
+
+export type SettledWeek = {
+  weekStart: string; // the Monday
+  completeDays: number;
+  minimum: number;
+  earned: number; // 0 when below the minimum
+};
+
+const DAY_MS = 86_400_000;
+
+function toMs(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function fromMs(ms: number): string {
+  const d = new Date(ms);
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${mm}-${dd}`;
+}
+
+function addDays(iso: string, days: number): string {
+  return fromMs(toMs(iso) + days * DAY_MS);
+}
+
+// The Monday on or before `iso`: the start of its Monday–Sunday week.
+export function weekStartOf(iso: string): string {
+  const dow = new Date(toMs(iso)).getUTCDay(); // 0 = Sunday
+  return addDays(iso, -((dow + 6) % 7));
+}
+
+// Minimum Complete Days for the first week of a Reward started on `startDate`.
+// A Monday start is a full week; otherwise the minimum shrinks in proportion to
+// the days left (the start day included), never below 1.
+export function firstWeekMinimum(startDate: string): number {
+  const remainingDays = (toMs(addDays(weekStartOf(startDate), 6)) - toMs(startDate)) / DAY_MS + 1;
+  if (remainingDays === 7) return FULL_WEEK_MINIMUM;
+  return Math.max(1, Math.round((FULL_WEEK_MINIMUM / 7) * remainingDays));
+}
+
+function tariffForWeek(reward: PotReward, weekStart: string): number {
+  let chosen: { until: string; tariff: number } | undefined;
+  for (const p of reward.previousTariffs ?? []) {
+    if (weekStart < p.until && (chosen === undefined || p.until < chosen.until)) chosen = p;
+  }
+  return chosen?.tariff ?? reward.tariff;
+}
+
+// An Entry earns only when it was recorded no later than the day after its date.
+export function isInAccrualWindow(entry: PotEntry): boolean {
+  return entry.recordedOn <= addDays(entry.date, 1);
+}
+
+// Every week that has settled by `today`, oldest first. A week settles on the
+// Monday after it ends, because Sunday's Entries stay inside the Accrual Window
+// until then.
+export function settleWeeks(
+  reward: PotReward,
+  entries: readonly PotEntry[],
+  today: string,
+): SettledWeek[] {
+  const completeDates = new Set<string>();
+  for (const e of entries) {
+    if (e.date < reward.startDate) continue;
+    if (!isInAccrualWindow(e)) continue;
+    completeDates.add(e.date);
+  }
+
+  const weeks: SettledWeek[] = [];
+  const firstMonday = weekStartOf(reward.startDate);
+  for (let weekStart = firstMonday; addDays(weekStart, 7) <= today; weekStart = addDays(weekStart, 7)) {
+    let completeDays = 0;
+    for (let i = 0; i < 7; i++) {
+      if (completeDates.has(addDays(weekStart, i))) completeDays++;
+    }
+    const minimum = weekStart === firstMonday ? firstWeekMinimum(reward.startDate) : FULL_WEEK_MINIMUM;
+    const earned = completeDays >= minimum ? tariffForWeek(reward, weekStart) * completeDays : 0;
+    weeks.push({ weekStart, completeDays, minimum, earned });
+  }
+  return weeks;
+}
+
+export function computePot(
+  reward: PotReward,
+  entries: readonly PotEntry[],
+  today: string,
+): number {
+  return settleWeeks(reward, entries, today).reduce((sum, w) => sum + w.earned, 0);
+}
+
+export type TransferPrompt = { weekStart: string; amount: number };
+
+// The weekly transfer prompts of a Reward: for each settled Earning Week, the
+// amount the User should move into savings — exactly what that week earned,
+// except that the week which reaches the price is capped at what is left, and
+// nothing is asked for after it. Like the Pot, a pure derivation.
+export function transferPrompts(
+  reward: PotReward & { price: number },
+  entries: readonly PotEntry[],
+  today: string,
+): TransferPrompt[] {
+  const prompts: TransferPrompt[] = [];
+  let accrued = 0;
+  for (const week of settleWeeks(reward, entries, today)) {
+    const amount = Math.min(week.earned, reward.price - accrued);
+    if (amount <= 0) continue;
+    prompts.push({ weekStart: week.weekStart, amount });
+    accrued += amount;
+  }
+  return prompts;
+}
+
+// A weekly prompt together with whether the User has marked it as transferred.
+export type TransferPromptStatus = TransferPrompt & { transferred: boolean };
+
+// Merges the derived prompts with the transfers the User has recorded. A marked
+// week keeps the amount that was recorded — it is never altered, even if the
+// Entries it came from have since changed or vanished — while unmarked weeks
+// stay as freshly derived. Ordered by week.
+export function withTransfers(
+  derived: readonly TransferPrompt[],
+  transfers: readonly TransferPrompt[],
+): TransferPromptStatus[] {
+  const marked = new Map(transfers.map((t) => [t.weekStart, t.amount]));
+  const merged: TransferPromptStatus[] = transfers.map((t) => ({
+    weekStart: t.weekStart,
+    amount: t.amount,
+    transferred: true,
+  }));
+  for (const p of derived) {
+    if (!marked.has(p.weekStart)) merged.push({ ...p, transferred: false });
+  }
+  return merged.sort((a, b) => (a.weekStart < b.weekStart ? -1 : a.weekStart > b.weekStart ? 1 : 0));
+}
+
+// The Pot a User sees: what the Entries derive, but never below what they have
+// already moved (BR-009 — correcting the log must not contradict money that
+// really left), and never above the price.
+export function flooredPot(derived: number, transferredTotal: number, price: number): number {
+  return Math.min(price, Math.max(derived, transferredTotal));
+}

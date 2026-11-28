@@ -44,6 +44,7 @@ habitsapp/
 │   ├── habit-definitions/ command slice
 │   ├── entries/           command slice
 │   ├── settings/          command slice
+│   ├── rewards/           command slice — Reward per positive Habit Definition
 │   ├── metrics/           read-model slice
 │   ├── export/            read-model slice
 │   ├── sync/              read-model slice — data-version token
@@ -51,7 +52,7 @@ habitsapp/
 ├── frontend/src/
 │   ├── pages/             Home, Metrics, Settings
 │   ├── components/        Header + shadcn ui/ primitives
-│   ├── users/ habits/ entries/ metrics/ export/ backup/ settings/ sync/
+│   ├── users/ habits/ entries/ metrics/ rewards/ export/ backup/ settings/ sync/
 │   └── lib/               apiFetch, currency formatter, i18n, locale, cn()
 ├── shared/src/index.ts    shared types (no build step)
 ├── e2e/                   Playwright tests
@@ -62,7 +63,7 @@ habitsapp/
 
 The backend is split into **vertical slices**. Each slice owns its domain, persistence, and HTTP surface.
 
-**Command slices** (`users/`, `habit-definitions/`, `entries/`, `settings/`):
+**Command slices** (`users/`, `habit-definitions/`, `entries/`, `settings/`, `rewards/`):
 
 ```
 <slice>/
@@ -178,6 +179,9 @@ The three archetypes (`workout`, `writing`, `custom`) are spread across many fil
 10. **Frontend** — add a form variant in `frontend/src/entries/EntryForm.tsx`, render in `EntriesList`, and update `HabitForm` so users can pick the new type.
 10. **Tests** — integration test under `backend/src/entries/__tests__/` covering create + list + cross-user 403; frontend RTL test for the form variant.
 
+### Reward
+Per-user; `id`, `userId` (FK, cascade), `habitDefinitionId` (FK, **set null** — a Reward outlives its habit so it can stay in the history), `name`, `price`, `tariff` (the Tariff in force now), `status` (`active` | `achieved` | `abandoned`), `startDate` (the User's local creation day), `habitName` (the habit's name, kept when its Habit Definition is deleted; while the habit exists the history reads its current name), `closedOn` (the User's local day it left `active`; prompts of a closed Reward are derived as of this day), `finalPot` (the Pot it ended at; null while active — a closed Reward keeps what it reached even if Entries change later), `createdAt`. `reward_transfers(reward_id, week_start, amount)` records each prompt the User marked as transferred (command state in this slice; PK per week so a week can only be marked once; cascades with the Reward). `reward_tariff_history(reward_id, until_week, tariff)` holds the Tariffs a Reward used to have, so settled weeks keep the Tariff they earned at while the Pot stays a pure derivation. Invariants in `rewards/domain/Reward.ts`: only positive habits can carry a Reward (400), at most one active Reward per habit (409), cross-user habit rejected (403). **Automatic abandonment:** `habit-definitions/` never imports `rewards/`. The Habit Definition adapter takes a `HabitRewardsPort` (`habit-definitions/infrastructure/RewardsPort.ts`) which `DrizzleRewardRepository` implements; it is called with the open transaction when a habit is deleted or turns negative, so both changes commit or roll back together. The port lives in `infrastructure/` (not `domain/`) because it carries a Drizzle transaction handle. `app.ts` binds the two adapters late because each needs the other. The final Pot is derived as of the server's UTC day (a habit edit carries no client `today`). The Habit Definition is reached through the `HabitLookup` port (`rewards/domain/RewardRepository.ts`), satisfied structurally by the habit-definitions repository and wired in `app.ts`. The Pot is never stored: it is a read model derived from Entries (ADR 0005). `rewards/queries/listRewardsWithPot.ts` reads the User's active Rewards and the Entries of their habits in two queries and runs the pure settlement in `shared/src/pot.ts` (`computePot`, `settleWeeks`, `firstWeekMinimum`; imported as `@habitsapp/shared/pot`, a subpath export so the same rules can run on the client). **Floor:** the figure the Pot, achievement and abandonment all use is `max(derived from Entries, total marked as transferred)` (`flooredPot` in `shared/src/pot.ts`), capped at the price — so correcting the log can never contradict money already moved, and the server and the client overlay agree. **Offline overlay:** `frontend/src/rewards/pendingOverlay.ts` (`overlayPendingPot`, following `metrics/pendingOverlay.ts`) re-runs `computePot` over the server's `earningDates` plus the queued creates (in-window ones only, judged by the `recordedOn` stamped when queued) minus the queued deletions, then caps at the price; there is a single settlement implementation, in `shared/`. `RewardsBlock` uses it and shows a pending hint; the achievement settle call still keys off the server's figure only, and a drain that pushed invalidates `rewards`. **Accrual Window:** `entries.recorded_on` holds the User's local day an Entry was logged (or last re-dated) on, sent by the client — `created_at` is server UTC and, for a queued Entry, the sync moment, so it cannot answer the question. NULL (legacy rows, backup restores) is treated as inside the window; an edit that keeps the date does not refresh it. Writes bump the `user:<id>` data-version token inside the same transaction.
+
 ### AppSettings
 Singleton key/value table — currently `currency` (default `EUR`) and `locale` (default `en`).
 
@@ -200,6 +204,12 @@ All data-bearing endpoints are mounted under an **`/api`** prefix (an `express.R
 | `GET /api/export/csv?userId=&from=&to=` | `text/csv; charset=utf-8`, attachment. Columns: `date, habit_name, type, positive, duration, distance, weight, amount, notes, words, time, number`. RFC-4180 escaped; unused archetype columns are blank |
 | `GET /api/backup?userId=` | `application/json`, attachment. Full round-trippable bundle `{ version, exportedAt, habitDefinitions[], entries[] }` for one user; entries reference their definition by `habitName` |
 | `POST /api/backup/import` | body `{ userId, version, habitDefinitions[], entries[] }` → `ImportResult { habitsCreated, habitsSkipped, entriesCreated, entriesSkipped }`. Merge-skip (definition by name, entry by habit+date); whole bundle is Zod-validated up-front, then applied via the habit-definition + entry repository ports |
+| `GET /api/rewards/history?userId=` | achieved and abandoned Rewards, newest first, each with `habitName`, its `prompts` (derived as of `closed_on`, or the optional `today` for rows closed before that was recorded) and `pot` = `final_pot` (the Pot they ended at; a pre-existing achieved row without one ends at its price) |
+| `PUT /api/rewards/:id` | body `{ userId, today, name?, price?, tariff? }`. Active Rewards only (409 otherwise), owner only (403), 404 if missing. A Tariff change records the replaced Tariff in `reward_tariff_history` (applies to weeks before this week's Monday); a price at or below the derived Pot achieves the Reward in the same transaction |
+| `POST /api/rewards/:id/transfers` | body `{ userId, weekStart, today }` → 201 `{ weekStart, amount, transferred: true }`. Records that the money for that week's prompt was moved, for the prompt's own full amount (the amount is never taken from the request). Any Reward status; owner only (403); 409 if the week is already marked; 400 if the week has no prompt (below the minimum, not settled yet, or after the Reward closed). Bumps the data-version token. Never touches the Pot |
+| `POST /api/rewards/:id/abandon` | body `{ userId, today }`. Moves an active Reward to `abandoned` and records the Pot it had reached in `final_pot` |
+| `POST /api/rewards/settle` | body `{ userId, today }` → `{ achieved: number[] }`. Records the active → achieved transition for every Reward whose derived Pot has reached the price, in one transaction that bumps the data-version token. Idempotent. A POST on purpose: the transition is persisted state and must not be a side effect of a GET; Home calls it (silently, via `settleRewards` in `rewards/queries.ts`) when it sees a Pot capped at its price |
+| `GET /api/rewards?userId=&today=`, `POST /api/rewards` | active Rewards of one User, each with its derived `pot`, capped at the price, plus `prompts` (the weekly transfer prompts: `{ weekStart, amount, transferred }` — derived by `transferPrompts` in `shared/src/pot.ts` and merged with the recorded transfers by `withTransfers`, so a marked week keeps the amount recorded), `earningDates` (one date per Entry inside the Accrual Window) and `previousTariffs` — what a client needs to recompute the Pot and the prompts offline (`today` is the User's local day; defaults to the server's UTC day); create takes `{ userId, habitDefinitionId, name, price, tariff, startDate }` where `startDate` is the User's local day. 400 for a Negative Habit or a non-positive price/tariff, 403 for another User's habit, 404 for a missing habit, 409 when the habit already has an active Reward |
 | `GET /api/sync/version?userId=` | `{ version }` — opaque change token for one User's view of the instance (their data plus the instance-wide bits). Two indexed lookups, no scan. Clients compare for equality only; the format is not part of the contract |
 | `GET /api/settings`, `PUT /api/settings/currency`, `PUT /api/settings/locale` | global singleton; currency validated against `SUPPORTED_CURRENCIES`, locale against `SUPPORTED_LOCALES` (`en`, `es`) |
 
@@ -235,7 +245,7 @@ An optional OpenTelemetry layer that exports backend traces/metrics/logs to a ma
 ## Database layer
 
 - Connection (`src/shared/db/index.ts`): opens `DATABASE_URL`, applies `journal_mode = WAL` and `foreign_keys = ON`
-- Schema (`src/shared/db/schema.ts`): `users`, `habit_definitions`, `entries`, the three archetype child tables, and `app_settings`
+- Schema (`src/shared/db/schema.ts`): `users`, `habit_definitions`, `entries`, the three archetype child tables, `rewards`, and `app_settings`
 - Migrations live in `backend/drizzle/`. Generate with `npm run db:generate`, apply with `npm run db:migrate`. Also applied on startup via `runMigrations()` in `src/shared/db/migrate.ts`
 - Seeding is **not** at startup — it's triggered in `createUser()` and skipped when `NODE_ENV=test`
 
@@ -262,7 +272,7 @@ Three mechanisms, in order of who handles what:
 
 The default in `main.tsx` is deliberately long and uniform: no `queries.ts` overrides it except the gate (`Infinity` — it changes only via login/logout or a 401, each of which invalidates the key explicitly, and it is the one resource with no cross-device path). Per-resource staleness tuning would just be guessing at how often data changes; the token *knows*.
 
-**`DataVersionSync`** (`frontend/src/sync/`, mounted once in `App.tsx`) is the mirror image of `EntrySync`: that one pushes local changes out, this one pulls remote ones in. It calls `GET /api/sync/version?userId=` and, only when the token differs from the last one it saw, invalidates `users`, `settings`, `habit-definitions`, `entries` and `metrics`. It runs on mount, on `visibilitychange` to visible, on `online`, and on a 60s interval **while the document is visible** — a backgrounded tab polls nothing, and the foreground transition covers the catch-up. That transition is the load-bearing one on mobile: returning to an installed PWA remounts nothing and reconnects nothing, so without it a phone would sit on stale data until a reload it rarely gets.
+**`DataVersionSync`** (`frontend/src/sync/`, mounted once in `App.tsx`) is the mirror image of `EntrySync`: that one pushes local changes out, this one pulls remote ones in. It calls `GET /api/sync/version?userId=` and, only when the token differs from the last one it saw, invalidates `users`, `settings`, `habit-definitions`, `entries`, `metrics` and `rewards`. It runs on mount, on `visibilitychange` to visible, on `online`, and on a 60s interval **while the document is visible** — a backgrounded tab polls nothing, and the foreground transition covers the catch-up. That transition is the load-bearing one on mobile: returning to an installed PWA remounts nothing and reconnects nothing, so without it a phone would sit on stale data until a reload it rarely gets.
 
 Two deliberate details: the first check for a user only records a baseline (invalidating there would refetch data the app has just loaded, on every cold start), and it uses `apiFetch` directly rather than a `useQuery` — like `drainPendingEntries`, it is a background signal that is never rendered and whose failures must stay silent, where a `useQuery` would route every offline foreground through the global `QueryCache.onError` toast.
 

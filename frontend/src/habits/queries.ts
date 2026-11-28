@@ -38,7 +38,11 @@ export function useUpdateHabitDefinition(userId: number) {
   return useMutation({
     mutationFn: ({ id, ...body }: UpdateHabitDefinitionBody & { id: number }) =>
       apiFetch<HabitDefinition>(`/habit-definitions/${id}`, { method: 'PUT', body }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: habitDefinitionsKey(userId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: habitDefinitionsKey(userId) });
+      // A habit that turns negative abandons its Reward server-side.
+      qc.invalidateQueries({ queryKey: ['rewards'] });
+    },
   });
 }
 
@@ -47,6 +51,10 @@ export function useDeleteHabitDefinition(userId: number) {
   return useMutation({
     mutationFn: (id: number) =>
       apiFetch<void>(`/habit-definitions/${id}`, { method: 'DELETE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: habitDefinitionsKey(userId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: habitDefinitionsKey(userId) });
+      // Deleting a habit abandons its Reward server-side.
+      qc.invalidateQueries({ queryKey: ['rewards'] });
+    },
   });
 }
