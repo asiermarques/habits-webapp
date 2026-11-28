@@ -1,7 +1,7 @@
 // Routine Complete Days (BR-003, BR-005). A pure, synchronous derivation shared
 // by the backend read model and the client's offline overlay, so both feed the
 // one settlement in `pot.ts` — there is no second implementation of it.
-import { isInAccrualWindow, weekStartOf, type PotEntry } from './pot.js';
+import { isInAccrualWindow, weekStartOf, type PotEntry } from '@habitsapp/shared/pot';
 
 // The habits a Routine had before a change: "weeks starting before `until` (a
 // Monday) were judged with `habitIds`". Mirrors the Tariff history, so a
