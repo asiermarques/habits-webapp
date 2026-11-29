@@ -5,7 +5,7 @@
 A simple, mobile-first web app for tracking habits across multiple users — without accounts, logins, or paywalls. Built to consolidate the habits that no single off-the-shelf tracker handled well, and to surface weekly and monthly summaries that inform real lifestyle changes.
 
 <p align="center">
-  <img src="./docs/assets/demo.gif" alt="Habits on a phone: the Home rewards and routines, logging a Reading entry that completes the Morning routine, then the Metrics charts and heatmaps" width="340">
+  <img src="./docs/assets/demo.gif" alt="Habits on a phone: Today with its rewards and routines, logging a Writing entry from the Morning reward that completes the routine, marking a transfer on Rewards, then the Journal and the Metrics charts and heatmaps" width="340">
 </p>
 
 > This is also a **demo project used in talks and training sessions** about Claude Code harness engineering. The codebase is intentionally kept simple but real and functional so that the workflow patterns demonstrated here reflect actual development conditions.
@@ -15,9 +15,9 @@ A simple, mobile-first web app for tracking habits across multiple users — wit
 - Log habits across three archetypes: **Workout**, **Writing**, and **Custom** (positive or negative, with an optional cost)
 - Multiple named users on the same instance (no auth)
 - Editable past entries and backfill for any date
-- Home dashboard with a weekly chart and an infinite-scroll history of entries, filterable by habit
+- Mobile-first navigation: a bottom tab bar with **Today** (what you can act on today), **Journal** (a weekly chart and an infinite-scroll history of entries, filterable by habit), a central log button, **Rewards** and **Metrics**; Settings behind the header gear
 - **Rewards**: give a positive habit (or a Routine) something to work for — a priced Reward whose pot grows towards its price, or a continuous one with no price. A week with at least 4 of 7 complete days earns a set amount per day; weeks settle on Monday. The app tells you what to move but never moves money itself
-- **Routines**: named sets of positive habits ("Morning"), shown on Home as complete or not for today
+- **Routines**: named sets of positive habits ("Morning"), shown on Today as complete or not for today
 - Dedicated metrics view: last-30-day summary cards, a stacked bar chart per habit over the last 13 weeks, and per-habit heatmaps over the last 26 weeks — raw counts only, no goals
 - Archive a habit to keep its history out of the way, or delete it completely with its entries
 - Installable PWA: opens offline, and entries can be logged, edited and deleted offline, syncing automatically once back online
@@ -181,6 +181,14 @@ npm run test:e2e:ui        # open Playwright UI mode
 ```
 
 E2E tests run against a separate database (`backend/habits.e2e.db`) and start their own backend (port 4001) and frontend (port 4173) so they never touch the dev environment.
+
+**Demo GIF** — the animation at the top of this README is recorded, not hand-made:
+
+```bash
+npm run demo:record        # needs ffmpeg on PATH; rewrites docs/assets/demo.gif
+```
+
+It seeds a throwaway database (`backend/habits.demo.db`, ports 4002/4174, safe next to a dev session), walks the app once at phone size with Playwright (`e2e/demo/record-demo.spec.ts`) and converts the video to a palette-optimised GIF. Re-run it whenever the UI changes.
 
 ## License
 

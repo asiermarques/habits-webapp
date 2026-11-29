@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => {
         // Precache the built app shell so it opens offline (US-002).
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
         cleanupOutdatedCaches: true,
-        // SPA fallback: offline navigations to /, /metrics, /settings resolve to
+        // SPA fallback: offline navigations to any app route (/, /journal, /rewards, /metrics, /settings/…) resolve to
         // the precached index.html. API requests are never document navigations,
         // but deny them explicitly as a guard.
         navigateFallback: 'index.html',

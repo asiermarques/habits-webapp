@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { HabitDefinition, User } from '@habitsapp/shared';
+import type { User } from '@habitsapp/shared';
 import { Header } from '../Header';
 import { addPendingEntryCreate } from '@/entries/offlineStore';
 import { recordDrainFailure, recordDrainSuccess } from '@/entries/syncStatus';
@@ -16,12 +16,8 @@ function jsonResponse(body: unknown) {
 
 const aUser: User = { id: 1, name: 'Alice', isDefault: true, createdAt: 'now' };
 const bUser: User = { id: 2, name: 'Bob', isDefault: false, createdAt: 'now' };
-const aHabit: HabitDefinition = {
-  id: 10, userId: 1, name: 'Reading', type: 'custom', positive: true,
-  color: '#3b82f6', createdAt: 'now', hasEntries: false, entryCount: 0, archived: false,
-};
 
-function stubFetch({ users, habits }: { users: User[]; habits: HabitDefinition[] }) {
+function stubFetch({ users, habits }: { users: User[]; habits: unknown[] }) {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockImplementation((input: string) => {
@@ -41,7 +37,7 @@ describe('Header', () => {
     vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
   });
 
-  it('shows the app title and nav icons on home', async () => {
+  it('shows the app title and the settings gear, and leaves navigation to the tab bar', () => {
     render(
       <TestProviders initialPath="/">
         <Header />
@@ -49,81 +45,31 @@ describe('Header', () => {
     );
 
     expect(screen.getByText('Habits')).toBeInTheDocument();
-    expect(screen.getByLabelText('Log entry')).toBeInTheDocument();
-    expect(screen.getByLabelText('Metrics')).toBeInTheDocument();
-    expect(screen.getByLabelText('Settings')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Back to home')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Settings')).toHaveAttribute('href', '/settings');
+    expect(screen.queryByLabelText('Log entry')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Back to settings')).not.toBeInTheDocument();
   });
 
-  it('shows the back arrow and the settings gear on the metrics route', async () => {
-    render(
-      <TestProviders initialPath="/metrics">
-        <Header />
-      </TestProviders>,
-    );
-
-    expect(screen.getByLabelText('Back to home')).toBeInTheDocument();
-    expect(screen.getByLabelText('Log entry')).toBeInTheDocument();
-    expect(screen.getByLabelText('Settings')).toBeInTheDocument();
-    // The link to the current page is omitted.
-    expect(screen.queryByLabelText('Metrics')).not.toBeInTheDocument();
-  });
-
-  it('hides the nav icons on routes without navigation', async () => {
+  it('marks the gear as the current page on the Settings index', () => {
     render(
       <TestProviders initialPath="/settings">
         <Header />
       </TestProviders>,
     );
 
-    expect(screen.getByLabelText('Back to home')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Log entry')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Metrics')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Settings')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Settings')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('Habits')).toBeInTheDocument();
   });
 
-  it('disables the Log icon when there are no habits', async () => {
-    stubFetch({ users: [aUser], habits: [] });
-
+  it('offers the way back to the Settings index from a Settings page', () => {
     render(
-      <TestProviders initialPath="/">
+      <TestProviders initialPath="/settings/habits">
         <Header />
       </TestProviders>,
     );
 
-    await waitFor(() => expect(screen.getByLabelText('Log entry')).toBeDisabled());
-  });
-
-  it('disables the Log icon when there is no active user', async () => {
-    stubFetch({ users: [], habits: [aHabit] });
-
-    render(
-      <TestProviders initialPath="/">
-        <Header />
-      </TestProviders>,
-    );
-
-    expect(screen.getByLabelText('Log entry')).toBeDisabled();
-  });
-
-  it('opens the log dialog when the icon is clicked', async () => {
-    stubFetch({ users: [aUser], habits: [aHabit] });
-    const user = userEvent.setup();
-
-    render(
-      <TestProviders initialPath="/">
-        <Header />
-      </TestProviders>,
-    );
-
-    await waitFor(() => expect(screen.getByLabelText('Log entry')).not.toBeDisabled());
-
-    await user.click(screen.getByLabelText('Log entry'));
-
-    // The lifted dialog renders inside the provider; assert by its title.
-    await waitFor(() =>
-      expect(screen.getByRole('dialog')).toHaveTextContent('Log entry'),
-    );
+    expect(screen.getByLabelText('Back to settings')).toHaveAttribute('href', '/settings');
+    expect(screen.queryByText('Habits')).not.toBeInTheDocument();
   });
 
   it('hides the user switcher when there are zero or one users', async () => {
@@ -161,20 +107,20 @@ describe('Header', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('shows how many changes are pending, and it survives the back-arrow route', async () => {
+  it('shows how many changes are pending, also on a Settings page', async () => {
     addPendingEntryCreate({ userId: 1, habitDefinitionId: 10, type: 'custom', date: '2026-08-01', data: {} });
     addPendingEntryCreate({ userId: 1, habitDefinitionId: 10, type: 'custom', date: '2026-08-02', data: {} });
     addPendingEntryCreate({ userId: 1, habitDefinitionId: 10, type: 'custom', date: '2026-08-03', data: {} });
 
     render(
-      <TestProviders initialPath="/settings">
+      <TestProviders initialPath="/settings/habits">
         <Header />
       </TestProviders>,
     );
 
     expect(screen.getByRole('status')).toHaveTextContent('3');
-    // Doesn't crowd out the still-required back arrow on a non-nav route.
-    expect(screen.getByLabelText('Back to home')).toBeInTheDocument();
+    // Doesn't crowd out the way back to the Settings index.
+    expect(screen.getByLabelText('Back to settings')).toBeInTheDocument();
   });
 
   it('shows a failing state with a manual retry once sync has failed repeatedly (US-007)', () => {

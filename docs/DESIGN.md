@@ -113,15 +113,27 @@ For lighter rows (list items, score cards), keep it flat: `rounded-md border bor
 
 There is no global content width. Each page sets its own:
 
-- Home (editorial column): `max-w-2xl`
-- Settings (form-heavy): `max-w-3xl`
+- Today, Journal, Rewards, Settings index (editorial column): `max-w-2xl`
+- Settings pages (form-heavy): `max-w-3xl`
 - Metrics (data-dense): `max-w-5xl`
 
 The header (`components/Header.tsx`) deliberately spans the full viewport — it adopts the visual width of whichever page is showing rather than fighting it. It reads as its own surface: `bg-card/90` (the warm off-white, never a cold `#fff`) with `backdrop-blur-md` and a 1px `--hairline` bottom border. At the top of the page that's all — the bar stays flat, true to the system. A soft elevation shadow (in the `surface` shadow language) fades in via `transition-shadow` **only once the page scrolls** (`window.scrollY > 8`), so the lift appears exactly when there's content sliding beneath the bar and never as idle decoration. This is the one sanctioned per-element shadow; don't make it static, and don't add shadows to other surfaces (§5).
 
-### Reward cards (Home)
+The header carries no destinations: the brand (or, on a Settings page, the way back to the Settings index), the pending-changes indicator, the user switcher and the Settings gear (moss-tint wash while any Settings page is open).
 
-The one place Home uses `surface` cards in a list: each active Reward is a feature card, because it is what the habits are *for*. Anatomy, top to bottom: habit color dot + habit name (`text-xs` ink-soft) and the edit pencil → Reward name in Fraunces `text-xl` (narrative, so serif) → Pot in Geist `text-2xl font-semibold` with "of <price>" in ink-soft and a mono percentage → a 2px-high bar (`bg-paper-deep` track, `bg-moss-deep` fill, `bg-moss/25` preview of the current week) → a hairline-separated **this-week track** of seven `rounded-sm` cells (moss = counts, card + hairline = still open, today dashed moss, paper-deep = missed, dashed at half opacity = before the Reward started) with one ink-soft sentence and the **Log today** outline button in moss → money still to move, in a recessed `bg-paper-deep/70` strip whose only color is a clay dot. One signal per thing: moss means earned or earnable, clay means money waiting on the User, and nothing turns ember — a missed day is neutral, never a warning.
+### Bottom tab bar
+
+`components/TabBar.tsx`: fixed to the bottom, full width, the **same surface as the header** — `bg-card/90`, `backdrop-blur-md`, a 1px `--hairline` *top* border, `pb-[env(safe-area-inset-bottom)]` for installed PWAs — and always flat (it never takes the header's scroll shadow). A 64px row, content capped at `max-w-lg`: four tabs (Today, Journal, Rewards, Metrics) around the one primary action. Each tab is a 20px Lucide icon over an 11px Geist label; the current one turns `text-moss-deep` and shows a 4px `bg-moss` dot under the label — the logo's dot, never a pill or a filled background. The centre **Log entry** button is a 48px `bg-moss-deep` circle with the `+` in primary-foreground: flat, no shadow, `bg-paper-deep` + ink-faint when disabled. The Rewards tab takes a clay dot on its icon while money is waiting to be moved — clay keeps meaning "money waiting on the User" and nothing else. Anything else fixed to the bottom (the install prompt) sits above the bar, never over it.
+
+### Reward cards (Rewards, and compact on Today)
+
+The one place a list uses `surface` cards: each active Reward is a feature card, because it is what the habits are *for*. Anatomy, top to bottom: habit color dot + habit name (`text-xs` ink-soft) and the edit pencil → Reward name in Fraunces `text-xl` (narrative, so serif) → Pot in Geist `text-2xl font-semibold` with "of <price>" in ink-soft and a mono percentage → a 2px-high bar (`bg-paper-deep` track, `bg-moss-deep` fill, `bg-moss/25` preview of the current week) → a hairline-separated **this-week track** of seven `rounded-sm` cells (moss = counts, card + hairline = still open, today dashed moss, paper-deep = missed, dashed at half opacity = before the Reward started) with one ink-soft sentence and the **Log today** outline button in moss → money still to move, in a recessed `bg-paper-deep/70` strip whose only color is a clay dot. One signal per thing: moss means earned or earnable, clay means money waiting on the User, and nothing turns ember — a missed day is neutral, never a warning.
+
+On **Today** the same Rewards are one `surface` with hairline dividers, a compact row each: dot + habit or Routine name → Reward name in Fraunces `text-lg` (a link to Rewards) with the Pot "of <price>" on the right → the same this-week track and **Log today**. No bar, no pencil, no money strip: what is waiting to be moved is summed once, above, in a single recessed `bg-paper-deep/70` strip with a clay dot that links to Rewards.
+
+### Settings index
+
+A grouped list, not a page of forms: an eyebrow per group ("<User>'s", "shared by everyone") over one `rounded-lg border border-hairline bg-card` list with hairline dividers. Each row is a link at least 60px high: a 34px `rounded-md` icon tile (`bg-moss-tint text-moss-deep` for the active User's rows, `bg-paper-deep text-ink-soft` for shared ones), the title in Geist `font-medium`, one ink-soft `text-xs` detail line (truncated) and an ink-faint chevron.
 
 ### Section divider pattern
 
@@ -157,7 +169,7 @@ This is **the** atmosphere. Don't add gradients to individual cards — the page
 Restrained. The base layer ships one keyframe: `rise` (8px upward translate + fade-in over 0.6s with a soft ease).
 
 - Apply `rise` to the top-level page container so each route entrance has one orchestrated reveal.
-- `fill-in` (a one-time `scaleX` grow from the left edge) is the only other keyframe: it animates a progress fill — the Reward bar on Home — as the page arrives. It is an entrance, not a state change; later value changes transition `width`. Both `rise` and `fill-in` are switched off under `prefers-reduced-motion`.
+- `fill-in` (a one-time `scaleX` grow from the left edge) is the only other keyframe: it animates a progress fill — the Reward bar on Rewards — as the page arrives. It is an entrance, not a state change; later value changes transition `width`. Both `rise` and `fill-in` are switched off under `prefers-reduced-motion`.
 - Avoid scattered hover bounces, scroll-jacking, or anything that draws attention without purpose.
 - Transitions on interactive elements should target `color`, `background-color`, `border-color`, `opacity` — never `transform` for state changes.
 
@@ -165,7 +177,7 @@ Restrained. The base layer ships one keyframe: `rise` (8px upward translate + fa
 
 - **Inputs & select triggers**: `bg-card` (white), `border-hairline`. Never `bg-transparent` on the warm paper — it reads as disabled.
 - **Focus ring**: 3px ring at `ring/50` (moss-tinted). Already wired through the shadcn primitives.
-- **Pill-shaped filter selects**: use `rounded-full` for tertiary filters (e.g. habit filter on Home). Reserve `rounded-md` for primary form fields.
+- **Pill-shaped filter selects**: use `rounded-full` for tertiary filters (e.g. habit filter on the Journal). Reserve `rounded-md` for primary form fields.
 - **Destructive buttons**: `bg-ember hover:bg-ember/90`. Destructive ghost icons: `text-ember hover:text-ember/80`.
 - **Date selection**: always use `<DatePicker>` from `components/ui/date-picker.tsx`. Never reach for `<input type="date">` — the custom picker keeps the visual system consistent across mobile/desktop and renders a Mon-first calendar grid with moss-tinted selection.
 
@@ -196,7 +208,8 @@ Lucide-react. Sized 18px in the header, 16px (`h-4 w-4`) in row actions. Stroke 
 - **Fonts** — loaded in `frontend/index.html`
 - **App shell** — `frontend/src/App.tsx`
 - **Header / nav** — `frontend/src/components/Header.tsx`
-- **Page heroes** — `frontend/src/pages/{Home,Metrics,Settings}.tsx`
+- **Bottom tab bar** — `frontend/src/components/TabBar.tsx`
+- **Page heroes** — `frontend/src/components/PageHero.tsx` (Journal, Rewards, Settings and its pages); Home and Metrics write theirs inline
 - **Form primitives (shadcn)** — `frontend/src/components/ui/*`
 
 When in doubt, read those files first. The system is small enough to fit in your head; keep it that way.

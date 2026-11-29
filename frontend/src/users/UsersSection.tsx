@@ -7,7 +7,12 @@ import { useUserContext } from './UserContext';
 import { useCreateUser, useDeleteUser, useUpdateUser } from './queries';
 import { t } from '@/lib/i18n';
 
-export function UsersSection() {
+type UsersSectionProps = {
+  // On its own Settings page the page hero already names and describes it.
+  onOwnPage?: boolean;
+};
+
+export function UsersSection({ onOwnPage = false }: UsersSectionProps = {}) {
   const { users, isLoading } = useUserContext();
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
@@ -23,10 +28,12 @@ export function UsersSection() {
 
   return (
     <section className="space-y-4">
-      <header>
-        <h2 className="text-lg font-semibold">{t('settings.users.title')}</h2>
-        <p className="text-sm text-ink-soft">{t('settings.users.description')}</p>
-      </header>
+      {!onOwnPage && (
+        <header>
+          <h2 className="text-lg font-semibold">{t('settings.users.title')}</h2>
+          <p className="text-sm text-ink-soft">{t('settings.users.description')}</p>
+        </header>
+      )}
 
       <form onSubmit={handleAdd} className="flex gap-2">
         <Input

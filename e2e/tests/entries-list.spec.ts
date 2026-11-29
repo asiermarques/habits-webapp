@@ -119,9 +119,9 @@ test.describe('Entries list feature', () => {
     });
   });
 
-  // ── Habit filter on Home ──────────────────────────────────────────────────
+  // ── Habit filter on the Journal ──────────────────────────────────────────────────
 
-  test.describe('Habit filter on Home', () => {
+  test.describe('Habit filter on the Journal', () => {
     test('filtering by a habit shows only entries for that habit', async ({ page }) => {
       // Log a Running entry and a Rowing entry so two distinct habits exist.
       await openLogDialogForHabit(page, 'Running');
@@ -134,8 +134,8 @@ test.describe('Entries list feature', () => {
       await page.getByRole('button', { name: 'Log entry' }).click();
       await expect(page.getByRole('dialog')).not.toBeVisible();
 
-      // Back on Home — apply the "Running" filter.
-      await page.goto('/');
+      // On the Journal — apply the "Running" filter.
+      await page.goto('/journal');
       const habitFilter = page.getByRole('combobox', { name: /filter by habit/i });
       await habitFilter.click();
       await page.getByRole('option', { name: 'Running' }).click();
@@ -148,7 +148,7 @@ test.describe('Entries list feature', () => {
     });
 
     test('selecting "All habits" restores the full list', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/journal');
 
       // Apply filter.
       const habitFilter = page.getByRole('combobox', { name: /filter by habit/i });

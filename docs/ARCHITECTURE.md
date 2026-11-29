@@ -51,8 +51,8 @@ habitsapp/
 │   ├── sync/              read-model slice — data-version token
 │   └── backup/            JSON export (read) + import orchestration over injected ports
 ├── frontend/src/
-│   ├── pages/             Home, Metrics, Settings
-│   ├── components/        Header + shadcn ui/ primitives
+│   ├── pages/             Home (Today), Journal, Rewards, Metrics, Settings index + SettingsPages
+│   ├── components/        Header, TabBar, PageHero + shadcn ui/ primitives
 │   ├── users/ habits/ entries/ metrics/ rewards/ routines/ export/ backup/ settings/ sync/
 │   └── lib/               apiFetch, currency formatter, i18n, locale, cn()
 ├── shared/src/index.ts    shared types (no build step)
@@ -192,7 +192,7 @@ Singleton key/value table — currently `currency` (default `EUR`) and `locale` 
 
 ## HTTP surface
 
-All data-bearing endpoints are mounted under an **`/api`** prefix (an `express.Router()` group in `app.ts`). This keeps them from colliding with the SPA's client-side routes (`/`, `/metrics`, `/settings`) — without it, a hard-reload/deep-link to `/settings` would hit the API and return JSON instead of the app shell. `GET /health` deliberately stays at the **root** (un-prefixed) so platform healthchecks have a stable path; it is also the carve-out from the instance gate (the gate guards `/api/*`, leaving `/health` and the static SPA open).
+All data-bearing endpoints are mounted under an **`/api`** prefix (an `express.Router()` group in `app.ts`). This keeps them from colliding with the SPA's client-side routes (`/`, `/journal`, `/rewards`, `/metrics`, `/settings/…`) — without it, a hard-reload/deep-link to `/settings` would hit the API and return JSON instead of the app shell. `GET /health` deliberately stays at the **root** (un-prefixed) so platform healthchecks have a stable path; it is also the carve-out from the instance gate (the gate guards `/api/*`, leaving `/health` and the static SPA open).
 
 | Endpoint | Notes |
 |---|---|
@@ -292,18 +292,27 @@ Metrics reads are additionally keyed by — and send — `today`, the user's **l
 
 App-level in `src/App.tsx` (outer → inner):
 1. `UserProvider` — active user state + `localStorage` persistence
-2. `LogEntryDialogProvider` — owns the shared Log/Edit modal opened from the header and the entries list
+2. `LogEntryDialogProvider` — owns the shared Log/Edit modal opened from the tab bar's `+`, a Reward's *Log today* and the entries lists
 3. `LocaleProvider` — calls `setActiveLocale()` and re-keys its subtree so static `t(...)` calls re-evaluate on locale change
 4. `EntrySync` + `DataVersionSync` — headless, render nothing; the outbound and inbound halves of staying in sync (see "How reads stay fresh without polling")
-5. `Header` + `Routes` + `<Toaster richColors position="top-center" />`
+5. `Header` + `Routes` + `TabBar` (fixed bottom navigation; `<main>` pads its bottom to clear it and the safe area) + `<Toaster richColors position="top-center" />`
 
 ### Routing
 
 | Path | Component |
 |---|---|
-| `/` | `Home` |
+| `/` | `Home` (labelled *Today*) |
+| `/journal` | `Journal` |
+| `/rewards` | `Rewards` |
 | `/metrics` | `Metrics` |
-| `/settings` | `Settings` |
+| `/settings` | `Settings` (index) |
+| `/settings/habits` | `SettingsHabits` — Habit Definitions + Routines |
+| `/settings/data` | `SettingsData` — CSV export, backup, discard pending |
+| `/settings/users` | `SettingsUsers` |
+| `/settings/preferences` | `SettingsPreferences` — language + currency |
+| `/settings/session` | `SettingsSession` — instance gate logout (linked only when gated) |
+
+The four destinations of the bottom `TabBar` (Today, Journal, Rewards, Metrics) are the ones used by rhythm; Settings is reached from the header gear. The `Settings*` subpages live in `pages/SettingsPages.tsx` and only compose existing feature sections. Rewards-wide derived values shared by several surfaces (the settle trigger, the money-to-move total behind Today's strip and the Rewards tab dot) are hooks in `rewards/hooks.ts`.
 
 ### UI primitives
 
@@ -352,7 +361,7 @@ Each frontend feature folder (`entries/`, `habits/`, `users/`, `metrics/`) owns 
 The app is an installable PWA with read-only offline support, configured through `vite-plugin-pwa` (`generateSW`, Workbox under the hood) in `frontend/vite.config.ts`. No separate `sw.js` is hand-written — the worker is generated at `vite build`. It is built **only in production builds**; `vite dev` has no worker, and the plugin is `disable`d entirely under `--mode e2e`, so the Playwright harness never registers it.
 
 - **Registration / updates** — `registerType: 'prompt'`; `injectRegister: false`. `PwaUpdatePrompt` (`frontend/src/pwa/PwaUpdatePrompt.tsx`) calls `useRegisterSW` from `virtual:pwa-register/react`, which registers the worker and exposes `needRefresh`. When a new build is waiting it shows a persistent Sonner toast whose action calls `updateServiceWorker(true)` to skip-waiting and reload — so installed users never pin to a stale worker.
-- **App shell** — `globPatterns` precache the built JS/CSS/HTML/icons; `navigateFallback: 'index.html'` serves the SPA offline for `/`, `/metrics`, `/settings` (with `/api/` denied). Google Fonts are runtime-cached (`CacheFirst`/`StaleWhileRevalidate`) so type stays legible offline.
+- **App shell** — `globPatterns` precache the built JS/CSS/HTML/icons; `navigateFallback: 'index.html'` serves the SPA offline for every client-side route (with `/api/` denied). Google Fonts are runtime-cached (`CacheFirst`/`StaleWhileRevalidate`) so type stays legible offline.
 - **Runtime API cache** — `GET /api/*` responses are cached `NetworkFirst` in the `habits-api-cache` (keyed by full URL, only 200s, `maxAgeSeconds` 1 day). Online always prefers fresh data; offline falls back to the last-fetched response. Non-GET methods are never cached. One normalisation: a `cacheKeyWillBeUsed` plugin strips the `today` param from the **cache key** (the network request still carries it). Without it, the first launch of a new day would request a URL that was never cached and the offline fallback would find nothing where yesterday's copy sits. The plugin is serialised into `sw.js` by `workbox-build`, so it must stay self-contained — no closing over anything in `vite.config.ts`.
 - **Gate × cache policy (RISK-G1)** — `/api/auth/*` is **deliberately excluded** from the runtime cache, so an expired gate can never be satisfied from cache. The last gate status confirmed online — `{ gated, authenticated, at }` — is persisted by the gate module (`frontend/src/gate/storage.ts`); when the gate status can't be fetched (typically offline), `GateGuard` opens a gated instance **only within a 2-hour grace window** (`OFFLINE_GRACE_MS`) of the last online unlock, and **fails closed** past that window (or when last known locked) by showing the unlock screen rather than serving cached data. Known-open instances pass through so the offline shell still works. On logout, `clearApiCache()` (`frontend/src/pwa/cache.ts`) evicts the whole API cache. **Residual limitation:** because there is no server to consult offline, a gate session that expires purely by server-side timeout cannot be enforced while offline — the privacy guarantee holds for explicit lock/logout and for online expiry (401 → locked), and offline access is bounded to the 2-hour grace window, but an unattended device unlocked within that window can still read cached data offline.
   - **Pending offline Entry changes are hidden but retained across a re-lock, not evicted (`001-offline-entry-logging.md` OQ-002).** `GateGuard` renders either `<GateScreen>` or `{children}` — never both — so when it shows the lock screen, everything mounted under it (`EntrySync`, `Header`, every page) unmounts too: the drain stops, the pending-count indicator disappears, and nothing reads the local pending store. `clearApiCache()` only evicts the Service Worker's `GET` response cache; it never touches the `localStorage`-backed pending-Entry store (`frontend/src/entries/offlineStore.ts`), so a logout, a 401, or an expired grace window all leave pending changes on the device, invisible until the next successful unlock remounts the app and the drain resumes. This is a materially larger residual privacy claim than the read-cache limitation above: unsynced **Entry Data**, including **Cost Spent**, can now sit at rest on a locked device indefinitely, not just within the bounded grace window. It's a deliberate trade (`001-offline-entry-logging.md` BR-005: no local change is dropped without either reaching the backend or being explicitly discarded by the user) — losing data the user believed was saved was judged worse than this exposure. The only way to clear it is the explicit "Discard pending changes" action in Settings (see below), which the user must trigger themselves.
@@ -377,7 +386,7 @@ The app is an installable PWA with read-only offline support, configured through
 ## Testing
 
 - **Backend**: Vitest + supertest. `src/test-setup.ts` runs migrations against in-memory SQLite (`DATABASE_URL=:memory:` set in `vitest.config.ts`) and truncates `users`, `habit_definitions`, and the entries tables before each test. Tests live in `backend/src/**/__tests__/`
-- **Frontend**: Vitest + jsdom + `@testing-library/react`. Setup at `src/test/setup.ts` registers matchers, per-test cleanup, and a `ResizeObserver` polyfill (needed by Radix). `src/test/test-utils.tsx` exports a `TestProviders` wrapper (QueryClient + UserProvider + LogEntryDialogProvider); tests that need routing add their own `MemoryRouter`. Nivo `ResponsiveBar` is mocked so chart tests assert keys/data/colors instead of SVG output
+- **Frontend**: Vitest + jsdom + `@testing-library/react`. Setup at `src/test/setup.ts` registers matchers, per-test cleanup, and the jsdom polyfills Radix needs (`ResizeObserver`; pointer capture and `scrollIntoView` for opening a `Select`). `src/test/test-utils.tsx` exports a `TestProviders` wrapper (QueryClient + UserProvider + LogEntryDialogProvider); tests that need routing add their own `MemoryRouter`. Nivo `ResponsiveBar` is mocked so chart tests assert keys/data/colors instead of SVG output
 - **E2E**: Playwright at the repo root (`playwright.config.ts`, tests in `e2e/tests/`):
   - Separate DB (`backend/habits.e2e.db`); `e2e/global-setup.ts` deletes it before each suite run
   - Backend on port **4001** (`DATABASE_URL=./habits.e2e.db`, `CORS_ORIGIN=http://localhost:4173`), frontend on **4173** (reads `frontend/.env.e2e` for `VITE_API_URL=http://localhost:4001`)

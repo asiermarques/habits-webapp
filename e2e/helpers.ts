@@ -5,7 +5,7 @@ export const MOBILE_VIEWPORT = { width: 375, height: 812 };
 export const BACKEND_URL = 'http://localhost:4001';
 
 export async function createUser(page: Page, name: string) {
-  await page.goto('/settings');
+  await page.goto('/settings/users');
   // Skip if the user already exists (handles server-reuse between runs).
   const existing = page.getByRole('listitem').filter({ hasText: new RegExp(`^${name}`) });
   if (await existing.first().isVisible({ timeout: 1000 }).catch(() => false)) return;

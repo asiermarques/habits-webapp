@@ -18,7 +18,8 @@
     "db:migrate": "npm run db:migrate --workspace=backend",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "test:e2e:install": "playwright install --with-deps chromium"
+    "test:e2e:install": "playwright install --with-deps chromium",
+    "demo:record": "playwright test -c playwright.demo.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

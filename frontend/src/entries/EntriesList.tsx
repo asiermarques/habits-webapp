@@ -24,9 +24,13 @@ import { formatDate } from './date';
 type EntriesListProps = {
   onEdit: (entry: Entry) => void;
   habitDefinitionId?: number;
+  // Only the Entries dated this day (Today's "marked today"). Entries come
+  // newest date first, so the day's Entries are on the first page; the list
+  // then offers no "see more" — the Journal has the rest.
+  date?: string;
 };
 
-export function EntriesList({ onEdit, habitDefinitionId }: EntriesListProps) {
+export function EntriesList({ onEdit, habitDefinitionId, date }: EntriesListProps) {
   const { activeUser } = useUserContext();
   const { data: habits = [] } = useHabitDefinitionsQuery(activeUser?.id ?? 0);
   const { data: settings } = useSettingsQuery();
@@ -67,9 +71,9 @@ export function EntriesList({ onEdit, habitDefinitionId }: EntriesListProps) {
   const pendingEntries = pending
     .filter((p) => habitDefinitionId === undefined || p.habitDefinitionId === habitDefinitionId)
     .map(pendingEntryToEntry);
-  const entries = [...pendingEntries, ...visibleServerEntries].sort(
-    (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
-  );
+  const entries = [...pendingEntries, ...visibleServerEntries]
+    .filter((e) => date === undefined || e.date === date)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
   return (
     <section className="space-y-3">
@@ -79,7 +83,7 @@ export function EntriesList({ onEdit, habitDefinitionId }: EntriesListProps) {
 
       {!isFetching && entries.length === 0 && (
         <p className="rounded-md border border-dashed border-hairline p-4 text-center text-sm text-ink-soft">
-          {t('entries.empty')}
+          {date === undefined ? t('entries.empty') : t('home.todayEmpty')}
         </p>
       )}
 
@@ -96,7 +100,7 @@ export function EntriesList({ onEdit, habitDefinitionId }: EntriesListProps) {
         ))}
       </ul>
 
-      {hasNextPage && (
+      {hasNextPage && date === undefined && (
         <div className="flex items-center gap-3 pt-2">
           <div className="h-px flex-1 bg-hairline" />
           <button

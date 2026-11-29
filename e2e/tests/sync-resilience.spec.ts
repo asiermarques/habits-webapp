@@ -136,6 +136,7 @@ test.describe('Sync resilience', () => {
     // Client-side navigation only — no service worker in the e2e harness
     // (see the top-of-file note), so a full page.goto() would fail offline.
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.getByRole('link', { name: /Your data/ }).click();
     const discardButton = page.getByRole('button', { name: /discard 1 pending change/i });
     await expect(discardButton).toBeVisible();
     await discardButton.click();

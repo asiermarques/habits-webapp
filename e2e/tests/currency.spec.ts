@@ -23,28 +23,28 @@ test.describe('Currency feature', () => {
 
   test.describe('Settings page — Currency section', () => {
     test('shows a Currency section with a heading and description', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
 
-      await expect(page.getByRole('heading', { name: 'Currency' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Currency', exact: true })).toBeVisible();
       await expect(
         page.getByText('Used for displaying the "Cost spent" amount on bad habits.'),
       ).toBeVisible();
     });
 
     test('shows a currency combobox', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
 
       await expect(page.getByRole('combobox', { name: 'Currency' })).toBeVisible();
     });
 
     test('defaults to EUR', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
 
       await expect(page.getByRole('combobox', { name: 'Currency' })).toHaveText(/EUR/);
     });
 
     test('dropdown contains all supported currency codes', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
 
       await page.getByRole('combobox', { name: 'Currency' }).click();
 
@@ -56,7 +56,7 @@ test.describe('Currency feature', () => {
     });
 
     test('selecting USD updates the displayed value to USD', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
       await selectCurrency(page, 'USD');
 
       await expect(page.getByRole('combobox', { name: 'Currency' })).toHaveText(/USD/);
@@ -65,7 +65,7 @@ test.describe('Currency feature', () => {
     });
 
     test('currency selection persists across page reloads', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
       await selectCurrency(page, 'GBP');
 
       await page.reload();
@@ -88,7 +88,7 @@ test.describe('Currency feature', () => {
     });
 
     test('shows "Cost spent (USD)" label after switching currency to USD', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
       await selectCurrency(page, 'USD');
 
       await openLogDialogForHabit(page, 'Fast food consuming');
@@ -133,7 +133,7 @@ test.describe('Currency feature', () => {
       await page.getByRole('button', { name: 'Log entry' }).click();
       await expect(page.getByRole('dialog')).not.toBeVisible();
 
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
       await selectCurrency(page, 'JPY');
 
       await page.goto('/');
@@ -155,7 +155,7 @@ test.describe('Currency feature', () => {
     test('score card displays the total cost formatted with the selected currency', async ({
       page,
     }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
       await selectCurrency(page, 'CAD');
 
       await page.goto('/metrics');
@@ -167,10 +167,10 @@ test.describe('Currency feature', () => {
     });
 
     test('score card reverts to EUR formatting after switching back to EUR', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
       await selectCurrency(page, 'AUD');
 
-      await page.goto('/settings');
+      await page.goto('/settings/preferences');
       await selectCurrency(page, 'EUR');
 
       await page.goto('/metrics');

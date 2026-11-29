@@ -10,6 +10,36 @@ import { totalToMove, totalTransferred } from './pendingOverlay';
 import { TransferPrompts } from './TransferPrompts';
 import { WeekTrack } from './WeekTrack';
 
+// The Reward's current, unsettled week (with queued offline changes applied)
+// and the shortest path to make today count: the log form with the Reward's
+// habit chosen, or, for a Routine, only the habits it still misses today.
+// Shared by the full card on Rewards and the compact one on Today.
+export function useRewardWeek(reward: ActiveReward, overlaid: OverlaidPot, today: string) {
+  const { openLogFor, openLogForHabits } = useLogEntryDialog();
+  const { earningDates, habitEarningDates } = overlaid;
+  const habitId = reward.habitDefinitionId;
+  const week = currentWeek(
+    reward,
+    earningDates.map((date) => ({ date, recordedOn: date })),
+    today,
+  );
+  const missingToday = reward.routine
+    ? reward.routine.habitDefinitionIds.filter((id) => !habitEarningDates?.[id]?.includes(today))
+    : [];
+  const onLogToday = reward.routine
+    ? missingToday.length > 0
+      ? () => openLogForHabits(missingToday)
+      : undefined
+    : habitId != null
+      ? () => openLogFor(habitId)
+      : undefined;
+  return { week, onLogToday };
+}
+
+export function rewardTitle(reward: ActiveReward): string {
+  return reward.kind === 'priced' ? reward.name : t('rewards.continuous');
+}
+
 type RewardCardProps = {
   reward: ActiveReward;
   // The Pot with the changes queued offline applied (see `overlayPendingPot`).
@@ -23,26 +53,9 @@ type RewardCardProps = {
 // One active Reward on Home: what it is for, how far the Pot has come, and the
 // week that is earning right now — so a logged day visibly moves something.
 export function RewardCard({ reward, overlaid, habit, currency, today, onEdit }: RewardCardProps) {
-  const { pot, pending, prompts, lastWeekEarned, earningDates, habitEarningDates } = overlaid;
-  const { openLogFor, openLogForHabits } = useLogEntryDialog();
-  const habitId = reward.habitDefinitionId;
-  const week = currentWeek(
-    reward,
-    earningDates.map((date) => ({ date, recordedOn: date })),
-    today,
-  );
-  // A Routine Reward logs one of the Routine's habits that has no Entry today.
-  const missingToday = reward.routine
-    ? reward.routine.habitDefinitionIds.filter((id) => !habitEarningDates?.[id]?.includes(today))
-    : [];
-  const onLogToday = reward.routine
-    ? missingToday.length > 0
-      ? () => openLogForHabits(missingToday)
-      : undefined
-    : habitId != null
-      ? () => openLogFor(habitId)
-      : undefined;
-  const title = reward.kind === 'priced' ? reward.name : t('rewards.continuous');
+  const { pot, pending, prompts, lastWeekEarned } = overlaid;
+  const { week, onLogToday } = useRewardWeek(reward, overlaid, today);
+  const title = rewardTitle(reward);
   const toMove = totalToMove(prompts);
   const transferred = totalTransferred(prompts);
   const money = (amount: number) => formatCurrency(amount, currency);
@@ -173,7 +186,7 @@ function PricedProgress({ name, pot, price, week, currency }: PricedProgressProp
 
 // What the current week is on course for, in one encouraging line. A week that
 // can no longer reach its minimum is said plainly, without blame.
-function weekMessage(
+export function weekMessage(
   reward: ActiveReward,
   pot: number,
   week: CurrentWeek,

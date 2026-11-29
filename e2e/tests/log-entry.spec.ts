@@ -214,7 +214,9 @@ test.describe('Log entry feature', () => {
 
       await expect(page.getByRole('dialog')).not.toBeVisible();
 
-      // The summary line shows the formatted date then "→ 20 min".
+      // A past Entry is not on Today; the Journal lists it. The summary line
+      // shows the formatted date then "→ 20 min".
+      await page.getByRole('link', { name: 'Journal', exact: true }).click();
       // Match on the day-of-month (15) rather than locale-sensitive month/weekday names
       // to avoid divergence between Node.js and Chromium ICU data.
       await expect(page.locator('ul').first().getByText(/15.*→.*20 min/).first()).toBeVisible();

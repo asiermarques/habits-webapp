@@ -721,7 +721,7 @@ describe('RewardsBlock week track and invitation', () => {
     mockWithHabits([]);
     renderBlock();
     const invite = await screen.findByRole('link', { name: /What are your habits for\?/ });
-    expect(invite).toHaveAttribute('href', '/settings');
+    expect(invite).toHaveAttribute('href', '/settings/habits');
   });
 
   it('shows no invitation when every habit is negative', async () => {

@@ -9,7 +9,7 @@ test.describe('Users configuration feature', () => {
   test.use({ viewport: MOBILE_VIEWPORT });
 
   test.beforeEach(async ({ page }) => {
-    await page.goto('/settings');
+    await page.goto('/settings/users');
   });
 
   // ── 1. Section structure ──────────────────────────────────────────────────
@@ -75,7 +75,7 @@ test.describe('Users configuration feature', () => {
     test('exactly one user has the "Default" badge at any time', async ({ page }) => {
       // Ensure at least one user exists.
       await createUser(page, `${P} BadgeBase`);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       const defaultBadges = page.getByText('Default', { exact: true });
       // There must be exactly one Default badge visible.
@@ -90,7 +90,7 @@ test.describe('Users configuration feature', () => {
       const nameB = `${P} BadgeB`;
       await createUser(page, nameA);
       await createUser(page, nameB);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       // Wait for the user list to render before inspecting buttons.
       await expect(
@@ -117,7 +117,7 @@ test.describe('Users configuration feature', () => {
       const nameB = `${P} SetDefB`;
       await createUser(page, nameA);
       await createUser(page, nameB);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       // Determine which user is currently non-default and click its star button.
       const setButtonA = page.getByRole('button', { name: `Set ${nameA} as default` });
@@ -147,7 +147,7 @@ test.describe('Users configuration feature', () => {
     test('clicking the Rename button switches the row to edit mode', async ({ page }) => {
       const name = `${P} RenameBtn`;
       await createUser(page, name);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       await page.getByRole('button', { name: `Rename ${name}` }).click();
 
@@ -164,7 +164,7 @@ test.describe('Users configuration feature', () => {
       const name = `${P} RenameOld`;
       const renamed = `${P} RenameNew`;
       await createUser(page, name);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       // Enter edit mode for this user's row.
       await page.getByRole('button', { name: `Rename ${name}` }).click();
@@ -191,7 +191,7 @@ test.describe('Users configuration feature', () => {
       const name = `${P} EnterOld`;
       const renamed = `${P} EnterNew`;
       await createUser(page, name);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       await page.getByRole('button', { name: `Rename ${name}` }).click();
       const renameInput = page.getByLabel(`Rename ${name}`);
@@ -215,7 +215,7 @@ test.describe('Users configuration feature', () => {
     }) => {
       const name = `${P} CancelBtn`;
       await createUser(page, name);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       await page.getByRole('button', { name: `Rename ${name}` }).click();
       // Use getByRole('textbox') so the locator targets only the <input>, not the rename <button>
@@ -243,7 +243,7 @@ test.describe('Users configuration feature', () => {
     }) => {
       const name = `${P} EscCancel`;
       await createUser(page, name);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       await page.getByRole('button', { name: `Rename ${name}` }).click();
       const renameInput = page.getByRole('textbox', { name: `Rename ${name}` });
@@ -271,7 +271,7 @@ test.describe('Users configuration feature', () => {
       const nameDelete = `${P} DelGone`;
       await createUser(page, nameKeep);
       await createUser(page, nameDelete);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       const rowToDelete = page
         .getByRole('listitem')
@@ -305,7 +305,7 @@ test.describe('Users configuration feature', () => {
       const ctx = await browser.newContext({ storageState: undefined });
       const freshPage = await ctx.newPage();
       freshPage.setViewportSize(MOBILE_VIEWPORT);
-      await freshPage.goto('/settings');
+      await freshPage.goto('/settings/users');
 
       const rows = freshPage.getByRole('listitem');
       const rowCount = await rows.count();
@@ -344,7 +344,7 @@ test.describe('Users configuration feature', () => {
       const ctx = await browser.newContext({ storageState: undefined });
       const freshPage = await ctx.newPage();
       freshPage.setViewportSize(MOBILE_VIEWPORT);
-      await freshPage.goto('/settings');
+      await freshPage.goto('/settings/users');
 
       const rows = freshPage.getByRole('listitem');
       const rowCount = await rows.count();
@@ -372,7 +372,7 @@ test.describe('Users configuration feature', () => {
       await createUser(page, nameB);
 
       // The switcher renders on every page (including settings).
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       await expect(page.getByRole('button', { name: 'Switch user' })).toBeVisible();
     });
@@ -382,7 +382,7 @@ test.describe('Users configuration feature', () => {
       const nameB = `${P} SwNameB`;
       await createUser(page, nameA);
       await createUser(page, nameB);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       // Explicitly switch to nameA so we know which name to expect in the trigger.
       // (The auto-selected default may be a user from a different test file.)
@@ -398,7 +398,7 @@ test.describe('Users configuration feature', () => {
       const nameB = `${P} DropB`;
       await createUser(page, nameA);
       await createUser(page, nameB);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       await page.getByRole('button', { name: 'Switch user' }).click();
 
@@ -413,7 +413,7 @@ test.describe('Users configuration feature', () => {
       const nameDropSw = `${P} SwDrop`;
       await createUser(page, nameKeepSw);
       await createUser(page, nameDropSw);
-      await page.goto('/settings');
+      await page.goto('/settings/users');
 
       // Both users should appear in the switcher dropdown.
       await page.getByRole('button', { name: 'Switch user' }).click();

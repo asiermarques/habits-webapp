@@ -35,7 +35,7 @@ Frontend conventions beyond the provider/query/locale rules in `CLAUDE.md` and `
 
 ## Routes
 
-- Three routes exist: `/`, `/metrics`, `/settings`. Don't add new top-level routes for a feature without confirming with the user — most additions belong inside an existing page or a dialog.
+- The routes are the four tab-bar destinations (`/` Today, `/journal`, `/rewards`, `/metrics`) plus `/settings` and its pages (`/settings/habits`, `/settings/data`, `/settings/users`, `/settings/preferences`, `/settings/session`); `docs/ARCHITECTURE.md` § Routing has the table. Don't add new top-level routes or tabs for a feature without confirming with the user — most additions belong inside an existing page, a Settings page or a dialog.
 
 ## Active user
 

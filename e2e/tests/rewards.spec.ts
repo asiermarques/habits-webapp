@@ -13,9 +13,9 @@ test.describe('Rewards', () => {
     await page.close();
   });
 
-  test('a Reward created in Settings shows on Home at 0 of its price', async ({ page }) => {
+  test('a Reward created in Settings shows on Rewards at 0 of its price', async ({ page }) => {
     await switchToUser(page, USER_NAME);
-    await page.goto('/settings');
+    await page.goto('/settings/habits');
 
     await page.getByRole('button', { name: 'Add reward to Running' }).click();
     await page.getByLabel('Name', { exact: true }).fill('New trainers');
@@ -26,19 +26,19 @@ test.describe('Rewards', () => {
     await expect(page.getByText('New trainers').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add reward to Running' })).toHaveCount(0);
 
-    await page.goto('/');
+    await page.goto('/rewards');
     await expect(page.getByRole('progressbar', { name: 'New trainers' })).toHaveAttribute('aria-valuetext', '0 of 120 EUR');
   });
 
   test('a Negative Habit cannot carry a Reward', async ({ page }) => {
     await switchToUser(page, USER_NAME);
-    await page.goto('/settings');
+    await page.goto('/settings/habits');
 
     await expect(page.getByRole('button', { name: 'Add reward to Reading' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add reward to Fast food consuming' })).toHaveCount(0);
   });
 
-  test.describe('Editing from Home', () => {
+  test.describe('Editing from Rewards', () => {
     const HOME_EDITOR = 'Home Reward Editor';
 
     test.beforeAll(async ({ browser }) => {
@@ -48,9 +48,9 @@ test.describe('Rewards', () => {
       await page.close();
     });
 
-    test('a Reward can be edited from its line on Home', async ({ page }) => {
+    test('a Reward can be edited from its card on Rewards', async ({ page }) => {
       await switchToUser(page, HOME_EDITOR);
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'Add reward to Running' }).click();
       await page.getByLabel('Name', { exact: true }).fill('Trail shoes');
@@ -59,7 +59,7 @@ test.describe('Rewards', () => {
       await page.getByRole('button', { name: 'Create reward' }).click();
       await expect(page.getByRole('button', { name: 'Edit reward for Running' })).toBeVisible();
 
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByRole('progressbar', { name: 'Trail shoes' })).toHaveAttribute('aria-valuetext', '0 of 140 EUR');
 
       await page.getByRole('button', { name: 'Edit reward Trail shoes' }).click();
@@ -81,7 +81,7 @@ test.describe('Rewards', () => {
       await page.close();
     });
 
-    test('an Earning Week that has settled shows up in the Pot on Home', async ({ page }) => {
+    test('an Earning Week that has settled shows up in the Pot on Rewards', async ({ page }) => {
       await switchToUser(page, POT_USER);
 
       const users = (await (await page.request.get(`${BACKEND_URL}/api/users`)).json()) as {
@@ -118,7 +118,7 @@ test.describe('Rewards', () => {
         });
       }
 
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByRole('progressbar', { name: 'Marathon shoes' })).toHaveAttribute('aria-valuetext', '15 of 120 EUR');
       await expect(page.getByText(/settle on Monday/i)).toBeVisible();
     });
@@ -134,7 +134,7 @@ test.describe('Rewards', () => {
       await page.close();
     });
 
-    test('a Reward whose Pot reaches the price leaves Home, enters the history and frees the habit', async ({
+    test('a Reward whose Pot reaches the price leaves the active Rewards, enters the history and frees the habit', async ({
       page,
     }) => {
       await switchToUser(page, ACHIEVER);
@@ -167,21 +167,24 @@ test.describe('Rewards', () => {
         });
       }
 
-      // Home sees the Pot capped at the price and asks the server to record the
+      // Rewards sees the Pot capped at the price and asks the server to record the
       // achievement; once it has, the Reward leaves the active block.
       const settled = page.waitForResponse(
         (res) => res.url().includes('/api/rewards/settle') && res.request().method() === 'POST',
       );
-      await page.goto('/');
+      await page.goto('/rewards');
       expect((await settled).ok()).toBe(true);
-      await expect(page.getByText('Cheap treat')).toHaveCount(0);
+      await expect(page.getByRole('progressbar', { name: 'Cheap treat' })).toHaveCount(0);
 
-      await page.goto('/settings');
-      await expect(page.getByRole('heading', { name: 'Reward history' })).toBeVisible();
-      await expect(page.getByText('Cheap treat')).toBeVisible();
-      await expect(page.getByText('10 EUR', { exact: true })).toBeVisible();
+      // It now sits in the history, on the same page.
+      const history = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Reward history' }) });
+      await expect(history).toBeVisible();
+      await expect(history.getByText('Cheap treat')).toBeVisible();
+      await expect(history.getByText('10 EUR', { exact: true })).toBeVisible();
       // The week that reached the price asks only for what was left of it.
-      await expect(page.getByText('Pending to move: 10 EUR')).toBeVisible();
+      await expect(history.getByText('Pending to move: 10 EUR')).toBeVisible();
+
+      await page.goto('/settings/habits');
       await expect(page.getByRole('button', { name: 'Add reward to Running' })).toBeVisible();
     });
   });
@@ -198,7 +201,7 @@ test.describe('Rewards', () => {
 
     test('a Reward can be edited, then abandoned into the history, freeing the habit', async ({ page }) => {
       await switchToUser(page, EDITOR);
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'Add reward to Running' }).click();
       await page.getByLabel('Name', { exact: true }).fill('Weekend away');
@@ -218,13 +221,13 @@ test.describe('Rewards', () => {
       await page.getByRole('button', { name: 'Abandon reward' }).click();
       await page.getByRole('button', { name: 'Yes, abandon' }).click();
 
-      await expect(page.getByRole('heading', { name: 'Reward history' })).toBeVisible();
-      await expect(page.getByText('Abandoned')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Add reward to Running' })).toBeVisible();
 
-      // It is gone from Home.
-      await page.goto('/');
-      await expect(page.getByText('Weekend away')).toHaveCount(0);
+      // It leaves the active Rewards for the history.
+      await page.goto('/rewards');
+      await expect(page.getByRole('heading', { name: 'Reward history' })).toBeVisible();
+      await expect(page.getByText('Abandoned')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Edit reward Weekend away' })).toHaveCount(0);
     });
   });
 
@@ -263,26 +266,29 @@ test.describe('Rewards', () => {
     test('switching a Custom habit to negative abandons its Reward', async ({ page }) => {
       await switchToUser(page, OWNER);
       await createHabitWithReward(page, 'Meditate', 'Retreat');
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await expect(page.getByRole('button', { name: 'Edit reward Retreat' })).toBeVisible();
 
       await page.getByRole('button', { name: 'Edit Meditate', exact: true }).click();
       await page.getByRole('switch', { name: 'Positive habit' }).click();
       await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.getByRole('button', { name: 'Edit reward Retreat' })).toHaveCount(0);
 
+      await page.goto('/rewards');
       await expect(page.getByRole('heading', { name: 'Reward history' })).toBeVisible();
       await expect(page.getByText('Abandoned · Meditate')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Edit reward Retreat' })).toHaveCount(0);
     });
 
     test('deleting a habit abandons its Reward, which stays in the history', async ({ page }) => {
       await switchToUser(page, OWNER);
       await createHabitWithReward(page, 'Journaling', 'New notebook');
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'Delete Journaling' }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+      await expect(page.getByRole('button', { name: 'Delete Journaling' })).toHaveCount(0);
 
+      await page.goto('/rewards');
       await expect(page.getByText('Abandoned · Journaling')).toBeVisible();
       await expect(page.getByText('New notebook')).toBeVisible();
     });
@@ -316,7 +322,7 @@ test.describe('Rewards', () => {
         data: { userId, habitDefinitionId: running.id, name: 'Offline reward', price: 90, tariff: 2, startDate: today },
       });
 
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByRole('progressbar', { name: 'Offline reward' })).toHaveAttribute('aria-valuetext', '0 of 90 EUR');
       await expect(page.getByText('Includes changes not synced yet')).toHaveCount(0);
 
@@ -379,21 +385,21 @@ test.describe('Rewards', () => {
         });
       }
 
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByRole('progressbar', { name: 'Long trip' })).toHaveAttribute('aria-valuetext', '27 of 500 EUR');
       await expect(page.getByText('Pending to move: 27 EUR')).toBeVisible();
 
       // Abandoning does not cancel what is still to be moved.
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await page.getByRole('button', { name: 'Edit reward Long trip' }).click();
       await page.getByRole('button', { name: 'Abandon reward' }).click();
       await page.getByRole('button', { name: 'Yes, abandon' }).click();
+      await expect(page.getByRole('button', { name: 'Edit reward Long trip' })).toHaveCount(0);
 
+      await page.goto('/rewards');
       await expect(page.getByText('Abandoned · Running')).toBeVisible();
       await expect(page.getByText('Pending to move: 27 EUR')).toBeVisible();
-
-      await page.goto('/');
-      await expect(page.getByText('Long trip')).toHaveCount(0);
+      await expect(page.getByRole('progressbar', { name: 'Long trip' })).toHaveCount(0);
     });
   });
 
@@ -436,7 +442,7 @@ test.describe('Rewards', () => {
         });
       }
 
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByText('Pending to move: 27 EUR')).toBeVisible();
 
       // Mark the oldest prompt (15): only its full amount can be marked.
@@ -495,7 +501,7 @@ test.describe('Rewards', () => {
         entryIds.push(((await res.json()) as { id: number }).id);
       }
 
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByRole('progressbar', { name: 'Drum kit' })).toHaveAttribute('aria-valuetext', '30 of 500 EUR');
       // Move the first week's 15.
       await page.getByRole('button', { name: /Mark as transferred, week of/ }).first().click();
@@ -538,7 +544,7 @@ test.describe('Rewards', () => {
 
     test('earns each settled week with no price, can be marked, given a price, and abandoned', async ({ page }) => {
       await switchToUser(page, CONTINUOUS);
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       // Create it with only the saving per session.
       await page.getByRole('button', { name: 'Add reward to Running' }).click();
@@ -548,7 +554,7 @@ test.describe('Rewards', () => {
       await page.getByRole('button', { name: 'Create reward' }).click();
       await expect(page.getByRole('button', { name: 'Edit reward Continuous reward' })).toContainText('3 EUR');
 
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByText('Continuous reward', { exact: true })).toBeVisible();
       await expect(page.getByText('Last week: 0 EUR')).toBeVisible();
 
@@ -577,7 +583,7 @@ test.describe('Rewards', () => {
       }
 
       // Two settled weeks (15 and 12): last week earned 12, nothing capped, 27 to move.
-      await page.goto('/');
+      await page.goto('/rewards');
       await expect(page.getByText('Last week: 12 EUR')).toBeVisible();
       await expect(page.getByText('Pending to move: 27 EUR')).toBeVisible();
       await expect(page.getByText(/ of \d+ EUR/)).toHaveCount(0);
@@ -587,24 +593,25 @@ test.describe('Rewards', () => {
       await expect(page.getByText('Pending to move: 12 EUR')).toBeVisible();
 
       // Giving it a name and a price at or below what it earned achieves it.
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await page.getByRole('button', { name: 'Edit reward Continuous reward' }).click();
       await page.getByRole('button', { name: 'Give it a name and price' }).click();
       await page.getByLabel('Name', { exact: true }).fill('Trainers');
       await page.getByLabel('Price').fill('20');
       await page.getByRole('button', { name: 'Save reward' }).click();
-
-      await expect(page.getByRole('heading', { name: 'Reward history' })).toBeVisible();
-      await expect(page.getByText('Achieved · Running')).toBeVisible();
-      await expect(page.getByText('20 EUR', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Add reward to Running' })).toBeVisible();
+
+      await page.goto('/rewards');
+      const history = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Reward history' }) });
+      await expect(history.getByText('Achieved · Running')).toBeVisible();
+      await expect(history.getByText('20 EUR', { exact: true })).toBeVisible();
     });
 
     test('a Priced Reward switches to a Continuous Reward after a confirmation that says what is lost', async ({
       page,
     }) => {
       await switchToUser(page, CONTINUOUS);
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'Add reward to Running' }).click();
       await page.getByLabel('Name', { exact: true }).fill('Weekend away');
@@ -626,6 +633,8 @@ test.describe('Rewards', () => {
       await page.getByRole('button', { name: 'Yes, switch' }).click();
 
       await expect(page.getByRole('button', { name: 'Edit reward Continuous reward' })).toContainText('2 EUR');
+
+      await page.goto('/rewards');
       await expect(page.getByText('Abandoned · Running').first()).toBeVisible();
     });
   });

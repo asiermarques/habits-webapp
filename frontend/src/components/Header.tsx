@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BarChart3, PlusCircle, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft, Settings as SettingsIcon } from 'lucide-react';
 import { UserSwitcher } from '@/users/UserSwitcher';
-import { useUserContext } from '@/users/UserContext';
-import { useHabitDefinitionsQuery } from '@/habits/queries';
-import { useLogEntryDialog } from '@/entries/LogEntryDialog';
 import { usePendingChangesCount, useIsSyncFailing } from '@/entries/queries';
 import { drainPendingEntries } from '@/entries/sync';
 import { cn } from '@/lib/utils';
@@ -13,13 +10,8 @@ import { t } from '@/lib/i18n';
 
 export function Header() {
   const location = useLocation();
-  const navigate = useNavigate();
-  const isHome = location.pathname === '/';
-  const isMetrics = location.pathname === '/metrics';
-  const { activeUser } = useUserContext();
-  const { data: habits = [] } = useHabitDefinitionsQuery(activeUser?.id ?? 0);
-  const { openLog } = useLogEntryDialog();
-  const canLog = !!activeUser && habits.length > 0;
+  const inSettingsPage = location.pathname.startsWith('/settings/');
+  const inSettings = location.pathname === '/settings' || inSettingsPage;
   const pendingCount = usePendingChangesCount();
   const failing = useIsSyncFailing();
   const qc = useQueryClient();
@@ -39,6 +31,9 @@ export function Header() {
   const iconBtn =
     'flex h-10 w-10 items-center justify-center rounded-full text-ink-soft transition hover:bg-moss-tint hover:text-moss-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
 
+  // Navigation between destinations is the bottom TabBar's job; the header
+  // carries the brand (or the way back out of a Settings page), sync state,
+  // the user switcher and the door to Settings.
   return (
     <header
       className={cn(
@@ -47,8 +42,17 @@ export function Header() {
           'shadow-[0_1px_2px_oklch(0.20_0.01_60/0.04),0_10px_28px_-20px_oklch(0.20_0.01_60/0.18)]',
       )}
     >
-      <div className="flex h-16 items-center justify-between px-5 sm:px-8">
-        {isHome ? (
+      <div className="flex h-16 items-center justify-between gap-2 px-5 sm:px-8">
+        {inSettingsPage ? (
+          <Link
+            to="/settings"
+            aria-label={t('header.backToSettings')}
+            className="-ml-3 flex h-10 items-center gap-1.5 rounded-full pr-3 pl-2.5 font-medium text-ink transition hover:bg-moss-tint hover:text-moss-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <ArrowLeft aria-hidden className="h-[18px] w-[18px] text-ink-soft" />
+            {t('header.settings')}
+          </Link>
+        ) : (
           <Link to="/" className="group flex items-baseline gap-2">
             <span className="font-display text-2xl tracking-tight">{t('app.title')}</span>
             <span
@@ -56,18 +60,9 @@ export function Header() {
               className="ml-0.5 h-1.5 w-1.5 rounded-full bg-moss transition group-hover:scale-125"
             />
           </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            aria-label={t('header.backToHome')}
-            className={iconBtn}
-          >
-            <ArrowLeft className="h-[18px] w-[18px]" />
-          </button>
         )}
 
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1">
           {pendingCount > 0 && failing && (
             <span
               role="status"
@@ -96,27 +91,14 @@ export function Header() {
             </span>
           )}
           <UserSwitcher />
-          {(isHome || isMetrics) && (
-            <nav className="ml-1 flex items-center gap-0.5 border-l border-hairline pl-1">
-              <button
-                type="button"
-                onClick={openLog}
-                disabled={!canLog}
-                aria-label={t('header.logEntry')}
-                className={`${iconBtn} disabled:cursor-not-allowed disabled:text-ink-faint/50 disabled:hover:bg-transparent disabled:hover:text-ink-faint/50`}
-              >
-                <PlusCircle className="h-[18px] w-[18px]" />
-              </button>
-              {!isMetrics && (
-                <Link to="/metrics" aria-label={t('header.metrics')} className={iconBtn}>
-                  <BarChart3 className="h-[18px] w-[18px]" />
-                </Link>
-              )}
-              <Link to="/settings" aria-label={t('header.settings')} className={iconBtn}>
-                <SettingsIcon className="h-[18px] w-[18px]" />
-              </Link>
-            </nav>
-          )}
+          <Link
+            to="/settings"
+            aria-label={t('header.settings')}
+            aria-current={inSettings ? 'page' : undefined}
+            className={cn(iconBtn, inSettings && 'bg-moss-tint text-moss-deep')}
+          >
+            <SettingsIcon className="h-[18px] w-[18px]" />
+          </Link>
         </div>
       </div>
     </header>

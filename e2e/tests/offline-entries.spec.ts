@@ -128,7 +128,7 @@ test.describe('Offline entry edit and delete', () => {
   });
 
   test('creating, editing and deleting an Entry offline nets to nothing pending and no request on reconnect', async ({ page }) => {
-    // Filter Home to "Cooking" while online — warms the filtered entries
+    // Filter the Journal to "Cooking" while online — warms the filtered entries
     // cache before going offline. This User has other habits' (and possibly
     // other Cooking) Entries from earlier in the suite, so cards below are
     // matched by their exact rep count, not by list position — a pending
@@ -137,6 +137,7 @@ test.describe('Offline entry edit and delete', () => {
     // negative).
     await openLogDialogForHabit(page, 'Cooking');
     await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: 'Journal', exact: true }).click();
     const habitFilter = page.getByRole('combobox', { name: /filter by habit/i });
     await habitFilter.click();
     await page.getByRole('option', { name: 'Cooking' }).click();

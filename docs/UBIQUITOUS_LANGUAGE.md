@@ -40,7 +40,7 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 
 | Term                       | Definition                                                                                                            | Aliases to avoid                 |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| **Week**                   | Monday-to-Sunday range. The current **Week** anchors the Home weekly chart.                                           | 7-day window                     |
+| **Week**                   | Monday-to-Sunday range. The current **Week** anchors the Journal weekly chart and each Reward's this-week track.                                           | 7-day window                     |
 | **Month**                  | Rolling 30 days ending today. Window for the Summary score cards.                                                     | 30d, calendar month              |
 | **Year View**              | The last 13 **Weeks** (~3 months) shown on `/metrics`. A literal year isn't shown — name kept for product continuity. | Year, 12 months                  |
 | **Heatmap Range**          | The last 26 **Weeks** (~6 months) used by the per-**Habit Definition** heatmaps.                                      | 6-month window                   |

@@ -46,23 +46,23 @@ test.describe('Habits configuration feature', () => {
         await route.continue();
       });
 
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await expect(
-        page.getByText('Add a user above to start defining habits.'),
+        page.getByText('Add a user in Settings › Users to start defining habits.'),
       ).toBeVisible();
 
       await ctx.close();
     });
 
     test('shows "Habit Definitions" heading when an active user exists', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await expect(page.getByRole('heading', { name: 'Habit Definitions' })).toBeVisible();
     });
 
     test('shows the description mentioning the active user name', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       // The active user may be any user (the app auto-selects the backend default).
       // Assert the template is present with *some* name, not a specific one.
@@ -70,7 +70,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('shows the "New" button to add a habit', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await expect(page.getByRole('button', { name: 'New', exact: true })).toBeVisible();
     });
@@ -80,7 +80,7 @@ test.describe('Habits configuration feature', () => {
 
   test.describe('Habit list grouped by type', () => {
     test('seeded workout habits appear under the WORKOUT section', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       const workoutSection = page.locator('div').filter({
         has: page.getByRole('heading', { name: 'WORKOUT' }),
@@ -92,7 +92,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('seeded writing habits appear under the WRITING section', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       const writingSection = page.locator('div').filter({
         has: page.getByRole('heading', { name: 'WRITING' }),
@@ -105,7 +105,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('seeded custom habits appear under the CUSTOM section', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       const customSection = page.locator('div').filter({
         has: page.getByRole('heading', { name: 'CUSTOM' }),
@@ -117,7 +117,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('negative custom habits show a "negative" badge', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       for (const name of NEGATIVE_CUSTOM_HABITS) {
         // Each habit row is a list item; scope the badge lookup to the row.
@@ -127,7 +127,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('positive custom habits do not show a "negative" badge', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       for (const name of POSITIVE_CUSTOM_HABITS) {
         const row = page.locator('li').filter({ hasText: name });
@@ -136,7 +136,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('each habit row has Edit and Delete buttons', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await expect(page.getByRole('button', { name: `Edit ${WORKOUT_HABITS[0]}` })).toBeVisible();
       await expect(page.getByRole('button', { name: `Delete ${WORKOUT_HABITS[0]}` })).toBeVisible();
@@ -147,7 +147,7 @@ test.describe('Habits configuration feature', () => {
 
   test.describe('Add habit', () => {
     test('clicking "New" opens a dialog with title "New habit"', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -158,7 +158,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('dialog shows the add description mentioning the user name', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -169,7 +169,7 @@ test.describe('Habits configuration feature', () => {
     test('dialog contains Name field, Type selector, and "Add habit" submit button', async ({
       page,
     }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -180,7 +180,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('type defaults to Custom', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -188,7 +188,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('"Positive habit" toggle is visible when type is Custom', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -197,7 +197,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('"Positive habit" toggle is hidden when type is Workout', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -209,7 +209,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('"Positive habit" toggle is hidden when type is Writing', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -221,7 +221,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('adding a custom habit places it in the CUSTOM section', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -244,7 +244,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('adding a workout habit places it in the WORKOUT section', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -268,7 +268,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('clicking Cancel closes the dialog without adding a habit', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -284,7 +284,7 @@ test.describe('Habits configuration feature', () => {
 
   test.describe('Positive toggle', () => {
     test('toggle defaults to on (positive) for a new custom habit', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -296,7 +296,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('turning the toggle off gives the saved habit a "negative" badge', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -323,7 +323,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('a positive custom habit does not show a "negative" badge after save', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -349,7 +349,7 @@ test.describe('Habits configuration feature', () => {
 
   test.describe('Edit habit', () => {
     test('clicking the Edit button opens a dialog with title "Edit habit"', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: `Edit ${WORKOUT_HABITS[0]}` }).click();
 
@@ -360,7 +360,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('edit dialog shows the update description', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: `Edit ${WORKOUT_HABITS[0]}` }).click();
 
@@ -370,7 +370,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('edit dialog pre-fills the Name field with the existing habit name', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: `Edit ${WORKOUT_HABITS[0]}` }).click();
 
@@ -378,7 +378,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('edit dialog pre-fills the Type with the existing habit type', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: `Edit ${WORKOUT_HABITS[0]}` }).click();
 
@@ -386,7 +386,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('saving with a new name updates the habit row', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       // Add a habit to edit so we do not permanently rename a seed habit.
       await page.getByRole('button', { name: 'New', exact: true }).click();
@@ -412,7 +412,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('clicking Cancel in the edit dialog closes it without saving', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: `Edit ${WRITING_HABITS[0]}` }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
@@ -432,7 +432,7 @@ test.describe('Habits configuration feature', () => {
 
   test.describe('Color selection', () => {
     test('new habit dialog shows a color selector', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -440,7 +440,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('color selector has at least two radio options for a positive habit', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
 
@@ -450,7 +450,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('adding a habit with a custom color persists the chosen color', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: 'New', exact: true }).click();
       await page.getByRole('dialog').getByLabel('Name').fill('Colored Habit');
@@ -474,7 +474,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('edit dialog pre-selects the existing habit color', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       await page.getByRole('button', { name: `Edit ${WORKOUT_HABITS[0]}` }).click();
 
@@ -494,7 +494,7 @@ test.describe('Habits configuration feature', () => {
       page,
     }) => {
       // Create a new workout habit via the UI.
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await page.getByRole('button', { name: 'New', exact: true }).click();
       await page.getByRole('dialog').getByLabel('Name').fill('Locked Type Habit');
       await page.getByRole('combobox', { name: 'Type' }).click();
@@ -509,7 +509,7 @@ test.describe('Habits configuration feature', () => {
       await expect(page.getByRole('dialog')).not.toBeVisible();
 
       // Navigate to Settings and open the edit dialog for this habit.
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await page.getByRole('button', { name: 'Edit Locked Type Habit' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
 
@@ -531,7 +531,7 @@ test.describe('Habits configuration feature', () => {
 
   test.describe('Delete habit (no entries)', () => {
     test('delete button opens an alert dialog with habit name in the title', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       // Add a deletable habit.
       await page.getByRole('button', { name: 'New', exact: true }).click();
@@ -560,7 +560,7 @@ test.describe('Habits configuration feature', () => {
     test('alert dialog shows "This action cannot be undone." for a habit with no entries', async ({
       page,
     }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       // Add a fresh habit with no entries.
       await page.getByRole('button', { name: 'New', exact: true }).click();
@@ -584,7 +584,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('confirming deletion removes the habit from the list', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       // Add a habit to delete.
       await page.getByRole('button', { name: 'New', exact: true }).click();
@@ -603,7 +603,7 @@ test.describe('Habits configuration feature', () => {
     });
 
     test('clicking Cancel in the delete dialog keeps the habit in the list', async ({ page }) => {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
 
       // Add a habit.
       await page.getByRole('button', { name: 'New', exact: true }).click();
@@ -632,7 +632,7 @@ test.describe('Habits configuration feature', () => {
 
   test.describe('Delete habit (has entries)', () => {
     async function createHabitWithEntry(page: import('@playwright/test').Page, name: string) {
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await page.getByRole('button', { name: 'New', exact: true }).click();
       await page.getByRole('dialog').getByLabel('Name').fill(name);
       await page.getByRole('combobox', { name: 'Type' }).click();
@@ -644,7 +644,7 @@ test.describe('Habits configuration feature', () => {
       await page.getByLabel('Duration (min)').fill('15');
       await page.getByRole('button', { name: 'Log entry' }).click();
       await expect(page.getByRole('dialog')).not.toBeVisible();
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
     }
 
     test('the dialog offers Archive and Delete completely and says how many Entries go', async ({
@@ -675,7 +675,7 @@ test.describe('Habits configuration feature', () => {
       await page.goto('/');
       await expect(page.getByText('Gone Habit').first()).toBeVisible();
 
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await page.getByRole('button', { name: 'Delete Gone Habit' }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Delete completely' }).click();
 
@@ -718,7 +718,7 @@ test.describe('Habits configuration feature', () => {
       await expect(page.getByRole('grid', { name: 'Retired Habit heatmap' })).toBeVisible();
 
       // Delete it completely from Settings.
-      await page.goto('/settings');
+      await page.goto('/settings/habits');
       await page.getByRole('button', { name: /^Archived/ }).click();
       await expect(page.getByText('Retired Habit')).toBeVisible();
       await page.getByRole('button', { name: 'Delete completely Retired Habit' }).click();

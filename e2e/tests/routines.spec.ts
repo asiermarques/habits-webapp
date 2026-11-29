@@ -43,7 +43,7 @@ test.describe('Routines', () => {
     page,
   }) => {
     await switchToUser(page, USER_NAME);
-    await page.goto('/settings');
+    await page.goto('/settings/habits');
 
     await page.getByRole('button', { name: 'New routine' }).click();
     const dialog = page.getByRole('dialog');
@@ -71,7 +71,7 @@ test.describe('Routines', () => {
 
   test('deleting a Routine asks for confirmation and keeps the habits', async ({ page }) => {
     await switchToUser(page, USER_NAME);
-    await page.goto('/settings');
+    await page.goto('/settings/habits');
 
     await page.getByRole('button', { name: 'Delete Morning' }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -92,7 +92,7 @@ test.describe('Routine Rewards', () => {
     await page.close();
   });
 
-  test('a Reward on a Routine shows on Home and logs only the habits still missing today', async ({
+  test('a Reward on a Routine shows on Rewards and logs only the habits still missing today', async ({
     page,
   }) => {
     await switchToUser(page, REWARD_USER);
@@ -109,7 +109,7 @@ test.describe('Routine Rewards', () => {
       data: { userId, name: 'Evening', habitDefinitionIds: ids },
     });
 
-    await page.goto('/settings');
+    await page.goto('/settings/habits');
     await page.getByRole('button', { name: 'Add reward to Evening' }).click();
     await page.getByLabel('Name', { exact: true }).fill('Spa day');
     await page.getByLabel('Price').fill('100');
@@ -118,7 +118,7 @@ test.describe('Routine Rewards', () => {
     await expect(page.getByRole('button', { name: 'Edit reward for Evening' })).toBeVisible();
 
     await logToday(page.request, REWARD_USER, 'Reading');
-    await page.goto('/');
+    await page.goto('/rewards');
     await expect(page.getByRole('progressbar', { name: 'Spa day' })).toHaveAttribute(
       'aria-valuetext',
       '0 of 100 EUR',

@@ -17,7 +17,11 @@ export function RewardHistorySection() {
 
   return (
     <section className="space-y-4">
-      <h2 className="text-lg font-semibold">{t('rewards.history.title')}</h2>
+      <div className="flex items-baseline gap-3">
+        <span className="eyebrow">{t('rewards.history.eyebrow')}</span>
+        <div className="h-px flex-1 bg-hairline" />
+        <h2 className="font-display text-2xl tracking-tight">{t('rewards.history.title')}</h2>
+      </div>
       <ul className="divide-y divide-hairline rounded-md border border-hairline bg-card">
         {history.map((reward) => (
           <li key={reward.id} className="space-y-1 px-3 py-2">

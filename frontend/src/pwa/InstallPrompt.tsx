@@ -78,8 +78,9 @@ export function InstallPrompt() {
 
   const isIos = !deferredPrompt && showIos;
 
+  // Sits above the fixed TabBar (h-16) rather than covering it.
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:px-8">
+    <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 px-5 pb-3 sm:px-8">
       <div className="surface mx-auto flex max-w-md items-start gap-3 p-4">
         <span
           aria-hidden
