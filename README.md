@@ -5,18 +5,23 @@
 A simple, mobile-first web app for tracking habits across multiple users — without accounts, logins, or paywalls. Built to consolidate the habits that no single off-the-shelf tracker handled well, and to surface weekly and monthly summaries that inform real lifestyle changes.
 
 <p align="center">
-  <img src="./docs/assets/demo.gif" alt="Habits on a phone: the Home rewards and routines, logging a Reading entry that completes the Morning routine, then the Metrics charts and heatmaps" width="360">
+  <img src="./docs/assets/demo.gif" alt="Habits on a phone: the Home rewards and routines, logging a Reading entry that completes the Morning routine, then the Metrics charts and heatmaps" width="340">
 </p>
 
 > This is also a **demo project used in talks and training sessions** about Claude Code harness engineering. The codebase is intentionally kept simple but real and functional so that the workflow patterns demonstrated here reflect actual development conditions.
 
 ### Features
 
-- Log habits across three archetypes: **Workout**, **Writing**, and **Custom**
+- Log habits across three archetypes: **Workout**, **Writing**, and **Custom** (positive or negative, with an optional cost)
 - Multiple named users on the same instance (no auth)
 - Editable past entries and backfill for any date
-- Home dashboard with a weekly chart and an infinite-scroll history of entries
-- Dedicated metrics view: stacked bar chart of entries per archetype over the last 13 weeks, plus per-habit heatmaps over the last 26 weeks (one column on mobile, two on tablet+)
+- Home dashboard with a weekly chart and an infinite-scroll history of entries, filterable by habit
+- **Rewards**: give a positive habit (or a Routine) something to work for — a priced Reward whose pot grows towards its price, or a continuous one with no price. A week with at least 4 of 7 complete days earns a set amount per day; weeks settle on Monday. The app tells you what to move but never moves money itself
+- **Routines**: named sets of positive habits ("Morning"), shown on Home as complete or not for today
+- Dedicated metrics view: last-30-day summary cards, a stacked bar chart per habit over the last 13 weeks, and per-habit heatmaps over the last 26 weeks — raw counts only, no goals
+- Archive a habit to keep its history out of the way, or delete it completely with its entries
+- Installable PWA: opens offline, and entries can be logged, edited and deleted offline, syncing automatically once back online
+- English or Spanish UI, and a choice of currency for costs and Rewards
 - CSV export for any user and date range
 - JSON backup & restore per user (export definitions + entries, re-import with merge/skip-duplicates)
 - Pre-seeded example habits to start logging immediately
@@ -29,7 +34,9 @@ See the [docs](./docs) directory:
 - [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — code structure, layers, conventions
 - [`PRODUCT.md`](./docs/PRODUCT.md) — implemented features and product decisions
 - [`UBIQUITOUS_LANGUAGE.md`](./docs/UBIQUITOUS_LANGUAGE.md) — canonical domain vocabulary
+- [`DESIGN.md`](./docs/DESIGN.md) — the "Quiet Discipline" design system (tokens, typography, rules)
 - [`OBSERVABILITY.md`](./docs/OBSERVABILITY.md) — enabling backend telemetry (OpenTelemetry/OTLP)
+- [`adr/`](./docs/adr) — architecture decision records
 
 ### Project structure
 
@@ -37,8 +44,9 @@ See the [docs](./docs) directory:
 habitsapp/
 ├── backend/        Express API, Drizzle schema and migrations, SQLite
 ├── frontend/       Vite + React app
-├── shared/         Types shared between backend and frontend
-├── docs/           Architecture, product, and ubiquitous-language docs
+├── shared/         Types and Reward settlement rules shared between backend and frontend
+├── e2e/            Playwright end-to-end tests
+├── docs/           Architecture, product, design and vocabulary docs, ADRs, README assets
 └── .claude/        Claude Code path-scoped rules (backend, frontend, tests)
 ```
 
