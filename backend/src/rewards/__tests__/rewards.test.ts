@@ -733,21 +733,27 @@ describe('Rewards API', () => {
       expect((await active(user.id)).map((r) => (r as { name?: string }).name)).toEqual(['Shoes']);
     });
 
-    it('does not abandon a Reward when the habit delete is refused', async () => {
-      const { user, reading } = await setup();
-      await request(app)
-        .post('/api/entries')
-        .send({
-          userId: user.id,
-          habitDefinitionId: reading.id,
-          date: '2026-11-17',
-          data: { number: 1 },
-        });
+    it('keeps the Pot the Reward reached when its habit is deleted completely', async () => {
+      const { user, reading, reward } = await setup();
+      for (const d of ['16', '17', '18', '19']) {
+        await request(app)
+          .post('/api/entries')
+          .send({
+            userId: user.id,
+            habitDefinitionId: reading.id,
+            date: `2026-11-${d}`,
+            recordedOn: `2026-11-${d}`,
+            data: { number: 1 },
+          });
+      }
 
       const res = await request(app).delete(`/api/habit-definitions/${reading.id}`);
 
-      expect(res.status).toBe(409);
-      expect(await active(user.id)).toHaveLength(1);
+      expect(res.status).toBe(204);
+      expect(await active(user.id)).toEqual([]);
+      expect(await history(user.id)).toMatchObject([
+        { id: reward.id, status: 'abandoned', habitName: 'Reading', habitDefinitionId: null, pot: 12 },
+      ]);
     });
   });
 

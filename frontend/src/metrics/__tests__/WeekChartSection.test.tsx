@@ -32,11 +32,11 @@ const users: User[] = [
 
 const reading: HabitDefinition = {
   id: 10, userId: 1, name: 'Reading', type: 'custom', positive: true,
-  color: '#3b82f6', createdAt: 'now', hasEntries: true,
+  color: '#3b82f6', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false,
 };
 const running: HabitDefinition = {
   id: 11, userId: 1, name: 'Running', type: 'workout', positive: true,
-  color: '#22c55e', createdAt: 'now', hasEntries: true,
+  color: '#22c55e', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false,
 };
 const habits = [reading, running];
 

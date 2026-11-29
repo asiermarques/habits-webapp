@@ -64,6 +64,11 @@ export type HabitDefinition = {
   color: string;
   createdAt: string;
   hasEntries: boolean;
+  // True once the User archived the habit: it keeps its Entries but leaves every
+  // active surface and accepts no change. One-way.
+  archived: boolean;
+  // How many Entries the habit has. Response-only; what "Delete completely" removes.
+  entryCount: number;
 };
 
 export type CreateHabitDefinitionBody = {
@@ -219,6 +224,8 @@ export type HeatmapMetrics = {
   rangeStart: string; // Monday of the earliest week
   rangeEnd: string;   // Sunday of the latest week
   habits: HabitHeatmap[];
+  // Heatmaps of the User's Archived Habits, same range and ordering as `habits`.
+  archivedHabits: HabitHeatmap[];
 };
 
 // Last 30 days summary — drives the four score cards on the Metrics page.
@@ -271,11 +278,20 @@ export type BackupHabitDefinition = {
   type: HabitType;
   positive: boolean;
   color: string;
+  // Bundle-local key (never a database id) that entries cite as `habitKey`, so
+  // an Archived and an active habit sharing a name keep separate Entries.
+  // Absent in bundles from before archiving.
+  key?: string;
+  // True for an Archived Habit; absent means active.
+  archived?: boolean;
 };
 
 // An entry in a backup bundle, linked to its definition by `habitName`.
 export type BackupEntry = {
   habitName: string;
+  // The `key` of the habit definition this entry belongs to. When absent (older
+  // bundles) the entry resolves by `habitName`, preferring the active habit.
+  habitKey?: string;
   date: string; // YYYY-MM-DD
   data: EntryData;
 };

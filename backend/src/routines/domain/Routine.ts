@@ -1,6 +1,7 @@
 import type { Routine } from '@habitsapp/shared';
 import {
   NegativeHabitRoutineError,
+  ArchivedHabitRoutineError,
   RoutineForbiddenError,
   RoutineHabitForbiddenError,
   RoutineHabitNotFoundError,
@@ -14,7 +15,7 @@ export const MIN_ROUTINE_HABITS = 2;
 
 // The slice of a Habit Definition the Routine invariants need, received through
 // the HabitLookup port so this slice never imports `habit-definitions/`.
-export type RoutineHabit = { id: number; userId: number; positive: boolean };
+export type RoutineHabit = { id: number; userId: number; positive: boolean; archived?: boolean };
 
 // Members of a Routine (BR-001): at least two different habits, each existing,
 // owned by the same User (403 otherwise) and positive (400 otherwise).
@@ -31,6 +32,7 @@ export function assertValidMembers(
     if (!habit) throw new RoutineHabitNotFoundError(id);
     if (habit.userId !== userId) throw new RoutineHabitForbiddenError();
     if (!habit.positive) throw new NegativeHabitRoutineError();
+    if (habit.archived) throw new ArchivedHabitRoutineError();
   }
   return distinct;
 }

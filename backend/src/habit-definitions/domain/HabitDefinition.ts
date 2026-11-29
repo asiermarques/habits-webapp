@@ -2,7 +2,7 @@ import type { HabitDefinition } from '@habitsapp/shared';
 export type { HabitDefinition };
 
 import type { HabitType } from './HabitType.js';
-import { TypeLockedError } from './errors.js';
+import { AlreadyArchivedError, ArchivedHabitError, NothingToArchiveError, TypeLockedError } from './errors.js';
 
 export function resolvePositive(type: HabitType, positive?: boolean): boolean {
   if (type === 'workout' || type === 'writing') return true;
@@ -23,6 +23,7 @@ export function applyPatch(
   patch: HabitPatch,
   hasEntries: boolean,
 ): HabitPatch {
+  if (existing.archived) throw new ArchivedHabitError();
   const typeChanging = patch.type !== undefined && patch.type !== existing.type;
   if (typeChanging && hasEntries) throw new TypeLockedError();
 
@@ -36,4 +37,11 @@ export function applyPatch(
   if (patch.color !== undefined && patch.color !== existing.color) updates.color = patch.color;
 
   return updates;
+}
+
+// Archiving is one-way and only makes sense for a habit that has Entries to keep;
+// without Entries the plain delete already loses nothing.
+export function assertArchivable(existing: HabitDefinition): void {
+  if (existing.archived) throw new AlreadyArchivedError();
+  if (!existing.hasEntries) throw new NothingToArchiveError();
 }

@@ -3,7 +3,7 @@ import { and, eq, gte, lte } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { entries, entryCustomData, entryWorkoutData } from '../../shared/db/schema.js';
 import type { ByHabitMetrics, ByHabitWeek, HabitCount } from '@habitsapp/shared';
-import { REP_COUNT_SQL } from './sql-fragments.js';
+import { NOT_ARCHIVED_SQL, REP_COUNT_SQL } from './sql-fragments.js';
 import { addDaysIso, byTypeRange, isoToday, weekStartFor } from './date-utils.js';
 
 export type RangeInput = {
@@ -24,7 +24,14 @@ export function getByHabitMetrics({ userId, today }: RangeInput): ByHabitMetrics
     .from(entries)
     .leftJoin(entryWorkoutData, eq(entryWorkoutData.entryId, entries.id))
     .leftJoin(entryCustomData, eq(entryCustomData.entryId, entries.id))
-    .where(and(eq(entries.userId, userId), gte(entries.date, rangeStart), lte(entries.date, rangeEnd)))
+    .where(
+      and(
+        eq(entries.userId, userId),
+        NOT_ARCHIVED_SQL,
+        gte(entries.date, rangeStart),
+        lte(entries.date, rangeEnd),
+      ),
+    )
     .groupBy(entries.date, entries.habitDefinitionId)
     .all();
 

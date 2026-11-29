@@ -196,3 +196,24 @@ describe('GET /export/csv', () => {
     expect(rows[1][11]).toBe('2'); // number
   });
 });
+
+describe('Export CSV with Archived Habits', () => {
+  it('includes Entries of Archived Habits in the chosen range', async () => {
+    const user = (await request(app).post('/api/users').send({ name: 'Archivist' })).body as { id: number };
+    const habit = (
+      await request(app).post('/api/habit-definitions').send({ userId: user.id, name: 'Retired', type: 'custom' })
+    ).body as { id: number };
+    await request(app)
+      .post('/api/entries')
+      .send({ userId: user.id, habitDefinitionId: habit.id, date: '2026-11-10', data: { number: 3 } });
+    await request(app).post(`/api/habit-definitions/${habit.id}/archive`);
+
+    const res = await request(app)
+      .get('/api/export/csv')
+      .query({ userId: user.id, from: '2026-11-01', to: '2026-11-30' });
+
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Retired');
+    expect(res.text).toContain('2026-11-10');
+  });
+});

@@ -3,7 +3,7 @@ import { and, eq, gte, lte } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { entries, entryCustomData, entryWorkoutData } from '../../shared/db/schema.js';
 import type { HabitCount, WeeklyMetrics } from '@habitsapp/shared';
-import { REP_COUNT_SQL } from './sql-fragments.js';
+import { NOT_ARCHIVED_SQL, REP_COUNT_SQL } from './sql-fragments.js';
 import { currentWeekRange, enumerateWeek, isoToday } from './date-utils.js';
 
 export type WeeklyInput = {
@@ -18,6 +18,7 @@ export function getWeeklyMetrics({ userId, habitDefinitionId, today }: WeeklyInp
 
   const conditions = [
     eq(entries.userId, userId),
+    NOT_ARCHIVED_SQL,
     gte(entries.date, weekStart),
     lte(entries.date, weekEnd),
   ];

@@ -20,6 +20,9 @@ export const habitDefinitions = sqliteTable('habit_definitions', {
   type: text('type', { enum: ['workout', 'writing', 'custom'] }).notNull(),
   positive: integer('positive', { mode: 'boolean' }).notNull().default(true),
   color: text('color').notNull(),
+  // Set when the User archives the habit (one-way). NULL = active. Nothing reads
+  // the timestamp itself; it only keeps the column nullable for existing rows.
+  archivedAt: text('archived_at'),
   createdAt: text('created_at')
     .notNull()
     .default(sql`(CURRENT_TIMESTAMP)`),

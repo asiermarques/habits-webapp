@@ -1,4 +1,5 @@
 import {
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -31,6 +32,12 @@ export class RoutineHabitForbiddenError extends ForbiddenError {
 export class NegativeHabitRoutineError extends ValidationError {
   constructor() {
     super('only positive habits can be part of a routine');
+  }
+}
+
+export class ArchivedHabitRoutineError extends ConflictError {
+  constructor() {
+    super('an archived habit cannot be part of a routine');
   }
 }
 

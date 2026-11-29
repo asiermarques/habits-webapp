@@ -35,6 +35,8 @@ export interface EntryRepository {
   update(id: number, patch: UpdateInput): Entry;
   delete(id: number, idempotencyKey?: string): void;
   hasEntriesForDefinition(id: number): boolean;
+  // How many Entries the definition has (response-only figure on the habit list).
+  countEntriesForDefinition(id: number): number;
   // True when the definition already has any entry on the given date. Used by
   // backup import to skip duplicates (merge semantics).
   existsOnDate(habitDefinitionId: number, date: string): boolean;

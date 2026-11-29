@@ -28,30 +28,40 @@ export function getHeatmapMetrics({ userId, today }: RangeInput): HeatmapMetrics
     .groupBy(entries.habitDefinitionId, entries.date)
     .all();
 
-  const allDefs = db.select({ id: habitDefinitions.id }).from(habitDefinitions).all();
+  const defs = db
+    .select({ id: habitDefinitions.id, archivedAt: habitDefinitions.archivedAt })
+    .from(habitDefinitions)
+    .where(eq(habitDefinitions.userId, userId))
+    .all();
 
   const byDef = new Map<number, HeatmapDay[]>();
-  for (const def of allDefs) byDef.set(def.id, []);
+  for (const def of defs) byDef.set(def.id, []);
 
   for (const r of rows) {
-    const list = byDef.get(r.habitDefinitionId) ?? [];
-    list.push({ date: r.date, count: Number(r.count) });
-    byDef.set(r.habitDefinitionId, list);
+    const list = byDef.get(r.habitDefinitionId);
+    if (list) list.push({ date: r.date, count: Number(r.count) });
   }
 
-  const habits: HabitHeatmap[] = [];
-  for (const [habitDefinitionId, days] of byDef) {
-    days.sort((a, b) => a.date.localeCompare(b.date));
-    habits.push({ habitDefinitionId, days });
-  }
-  // Most recently active first; habits with no entries sink to the bottom;
-  // ties break by id for stability.
-  habits.sort((a, b) => {
-    const aLatest = a.days.length ? a.days[a.days.length - 1].date : '';
-    const bLatest = b.days.length ? b.days[b.days.length - 1].date : '';
-    if (aLatest !== bLatest) return bLatest.localeCompare(aLatest);
-    return a.habitDefinitionId - b.habitDefinitionId;
-  });
+  const toHeatmap = (archived: boolean): HabitHeatmap[] => {
+    const habits: HabitHeatmap[] = defs
+      .filter((d) => (d.archivedAt !== null) === archived)
+      .map((d) => {
+        const days = byDef.get(d.id)!;
+        days.sort((a, b) => a.date.localeCompare(b.date));
+        return { habitDefinitionId: d.id, days };
+      });
+    // Most recently active first; habits with no entries sink to the bottom;
+    // ties break by id for stability.
+    habits.sort((a, b) => {
+      const aLatest = a.days.length ? a.days[a.days.length - 1].date : '';
+      const bLatest = b.days.length ? b.days[b.days.length - 1].date : '';
+      if (aLatest !== bLatest) return bLatest.localeCompare(aLatest);
+      return a.habitDefinitionId - b.habitDefinitionId;
+    });
+    return habits;
+  };
 
-  return { rangeStart, rangeEnd, habits };
+  // Archived Habits are returned apart so the main view can ignore them while
+  // the Archived section keeps the same range, ordering and counting.
+  return { rangeStart, rangeEnd, habits: toHeatmap(false), archivedHabits: toHeatmap(true) };
 }

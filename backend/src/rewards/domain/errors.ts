@@ -23,6 +23,12 @@ export class NegativeHabitRewardError extends ValidationError {
   }
 }
 
+export class ArchivedHabitRewardError extends ConflictError {
+  constructor() {
+    super('an archived habit cannot carry a reward');
+  }
+}
+
 export class ActiveRewardExistsError extends ConflictError {
   constructor() {
     super('this habit already has an active reward');

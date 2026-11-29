@@ -344,7 +344,7 @@ describe('Idempotency Key (US-001)', () => {
 describe('Habit definition entry-protection (now wired)', () => {
   beforeEach(() => {});
 
-  it('blocks deletion of a definition that has entries with 409', async () => {
+  it('deletes a definition that has entries, together with its entries', async () => {
     const { user, workout } = await seedUserAndHabits();
     await logEntry({
       habitDefinitionId: workout.id,
@@ -354,7 +354,9 @@ describe('Habit definition entry-protection (now wired)', () => {
     });
 
     const res = await request(app).delete(`/api/habit-definitions/${workout.id}`);
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(204);
+    const remaining = await request(app).get(`/api/entries?userId=${user.id}`);
+    expect(remaining.body.items).toEqual([]);
   });
 
   it('blocks type change on a definition that has entries with 409', async () => {

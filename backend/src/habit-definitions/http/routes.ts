@@ -26,6 +26,10 @@ export function createHabitDefinitionsRouter(habitRepo: HabitDefinitionRepositor
     res.json(habitRepo.update(id, patch));
   });
 
+  router.post('/:id/archive', (req, res) => {
+    res.json(habitRepo.archive(Number(req.params.id)));
+  });
+
   router.delete('/:id', (req, res) => {
     const id = Number(req.params.id);
     habitRepo.delete(id);

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import {
   entries,
@@ -20,11 +20,12 @@ import type {
   WritingData,
 } from '@habitsapp/shared';
 import type { EntryRepository, ListFilters, InsertInput, UpdateInput } from '../domain/EntryRepository.js';
-import { EntryNotFoundError, DefinitionNotFoundError } from '../domain/errors.js';
+import { EntryNotFoundError, DefinitionNotFoundError, ArchivedHabitEntryError } from '../domain/errors.js';
 import { enforceOwnership } from '../domain/Entry.js';
 import { validateEntryData } from '../domain/EntryData.js';
 import { UserNotFoundError } from '../../users/domain/errors.js';
-import { bumpDataVersion, userScope } from '../../shared/db/dataVersion.js';
+import { bumpDataVersion, userScope, type Tx as PortTx } from '../../shared/db/dataVersion.js';
+import type { HabitEntriesPort } from '../../habit-definitions/infrastructure/EntriesPort.js';
 
 export const PAGE_SIZE = 15;
 
@@ -41,7 +42,8 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function fetchEntryRows(filters: ListFilters): { rows: EntryRow[]; nextCursor: EntryCursor | null } {
   const limit = filters.limit ?? PAGE_SIZE;
-  const conditions = [eq(entries.userId, filters.userId)];
+  // Entries of Archived Habits are kept but are not part of the active log.
+  const conditions = [eq(entries.userId, filters.userId), isNull(habitDefinitions.archivedAt)];
 
   if (filters.habitDefinitionId !== undefined) {
     conditions.push(eq(entries.habitDefinitionId, filters.habitDefinitionId));
@@ -194,7 +196,17 @@ function replaceChild(tx: Tx, entryId: number, type: HabitType, data: EntryData)
   insertChild(tx, entryId, type, data);
 }
 
-export class DrizzleEntryRepository implements EntryRepository {
+// An Archived Habit keeps its Entries but accepts no change to them.
+function assertHabitNotArchived(tx: Tx, habitDefinitionId: number): void {
+  const definition = tx
+    .select({ archivedAt: habitDefinitions.archivedAt })
+    .from(habitDefinitions)
+    .where(eq(habitDefinitions.id, habitDefinitionId))
+    .get();
+  if (definition?.archivedAt != null) throw new ArchivedHabitEntryError();
+}
+
+export class DrizzleEntryRepository implements EntryRepository, HabitEntriesPort {
   list(filters: ListFilters): EntriesPage {
     const { rows, nextCursor } = fetchEntryRows(filters);
     return { items: attachData(rows), nextCursor };
@@ -237,6 +249,7 @@ export class DrizzleEntryRepository implements EntryRepository {
       if (!user) throw new UserNotFoundError(input.userId);
 
       enforceOwnership(definition.userId!, input.userId);
+      if (definition.archivedAt !== null) throw new ArchivedHabitEntryError();
       validateEntryData(definition.type, input.data);
 
       const inserted = tx
@@ -294,6 +307,7 @@ export class DrizzleEntryRepository implements EntryRepository {
         .get() as EntryRow | undefined;
 
       if (!existing) throw new EntryNotFoundError(id);
+      assertHabitNotArchived(tx, existing.habitDefinitionId);
 
       if (patch.data) {
         validateEntryData(existing.type, patch.data);
@@ -337,6 +351,7 @@ export class DrizzleEntryRepository implements EntryRepository {
 
       const existing = tx.select().from(entries).where(eq(entries.id, id)).get();
       if (!existing) throw new EntryNotFoundError(id);
+      assertHabitNotArchived(tx, existing.habitDefinitionId);
 
       tx.delete(entries).where(eq(entries.id, id)).run();
 
@@ -349,12 +364,23 @@ export class DrizzleEntryRepository implements EntryRepository {
   }
 
   hasEntriesForDefinition(id: number): boolean {
+    return this.countEntriesForDefinition(id) > 0;
+  }
+
+  countEntriesForDefinition(id: number): number {
     const result = db
       .select({ count: sql<number>`count(*)` })
       .from(entries)
       .where(eq(entries.habitDefinitionId, id))
       .get();
-    return (result?.count ?? 0) > 0;
+    return result?.count ?? 0;
+  }
+
+  // The `entries.habit_definition_id` FK is ON DELETE RESTRICT on purpose, so a
+  // plain delete of a habit still fails loudly; deleting a habit completely
+  // removes its Entries here, inside the habit's transaction.
+  deleteEntriesOf(tx: PortTx, habitId: number): number {
+    return tx.delete(entries).where(eq(entries.habitDefinitionId, habitId)).run().changes;
   }
 
   existsOnDate(habitDefinitionId: number, date: string): boolean {

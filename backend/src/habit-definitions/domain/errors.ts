@@ -13,8 +13,20 @@ export class TypeLockedError extends ConflictError {
   }
 }
 
-export class HasEntriesError extends ConflictError {
+export class ArchivedHabitError extends ConflictError {
   constructor() {
-    super('cannot delete a habit definition with existing entries');
+    super('an archived habit cannot be changed');
+  }
+}
+
+export class NothingToArchiveError extends ConflictError {
+  constructor() {
+    super('only a habit with entries can be archived');
+  }
+}
+
+export class AlreadyArchivedError extends ConflictError {
+  constructor() {
+    super('habit is already archived');
   }
 }

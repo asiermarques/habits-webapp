@@ -22,7 +22,7 @@ const habit = (id: number, name: string, positive = true): HabitDefinition => ({
   positive,
   color: '#3b82f6',
   createdAt: '',
-  hasEntries: false,
+  hasEntries: false, entryCount: 0, archived: false,
 });
 
 const habits = [

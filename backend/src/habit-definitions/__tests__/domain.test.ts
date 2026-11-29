@@ -14,6 +14,8 @@ const makeHabit = (overrides: Partial<HabitDefinition> = {}): HabitDefinition =>
   color: POSITIVE_COLORS[0],
   createdAt: '2024-01-01T00:00:00.000Z',
   hasEntries: false,
+  archived: false,
+  entryCount: 0,
   ...overrides,
 });
 

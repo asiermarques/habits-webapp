@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import type { HabitDefinition, HabitHeatmap } from '@habitsapp/shared';
 import { useUserContext } from '@/users/UserContext';
-import { useHabitDefinitionsQuery } from '@/habits/queries';
+import { CollapsibleGroup } from '@/components/CollapsibleGroup';
+import { useArchivedHabitDefinitionsQuery, useHabitDefinitionsQuery } from '@/habits/queries';
 import { useHeatmapMetrics } from './queries';
 import { t } from '@/lib/i18n';
 
@@ -19,11 +20,15 @@ const WEEKDAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
 export function HeatmapSection() {
   const { activeUser } = useUserContext();
   const { data: habits = [] } = useHabitDefinitionsQuery(activeUser?.id ?? 0);
+  const { data: archivedHabits = [] } = useArchivedHabitDefinitionsQuery(activeUser?.id ?? 0);
   const { data: heatmap, isLoading } = useHeatmapMetrics(activeUser?.id ?? 0);
 
   const habitsById = useMemo(
-    () => new Map(habits.map((h) => [h.id, h])),
-    [habits],
+    () => new Map([...habits, ...archivedHabits].map((h) => [h.id, h])),
+    [habits, archivedHabits],
+  );
+  const archivedHeatmaps = (heatmap?.archivedHabits ?? []).filter((h) =>
+    habitsById.has(h.habitDefinitionId),
   );
 
   if (!activeUser) return null;
@@ -59,6 +64,21 @@ export function HeatmapSection() {
             );
           })}
         </div>
+      )}
+
+      {heatmap && archivedHeatmaps.length > 0 && (
+        <CollapsibleGroup title={t('metrics.archived')} count={archivedHeatmaps.length}>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {archivedHeatmaps.map((h) => (
+              <HabitHeatmapCard
+                key={h.habitDefinitionId}
+                habit={h}
+                definition={habitsById.get(h.habitDefinitionId)!}
+                rangeStart={heatmap.rangeStart}
+              />
+            ))}
+          </div>
+        </CollapsibleGroup>
       )}
     </section>
   );

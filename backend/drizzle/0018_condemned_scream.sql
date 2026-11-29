@@ -1,0 +1,1 @@
+ALTER TABLE `habit_definitions` ADD `archived_at` text;

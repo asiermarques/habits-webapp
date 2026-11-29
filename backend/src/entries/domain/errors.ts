@@ -1,4 +1,4 @@
-import { NotFoundError, ForbiddenError, ValidationError } from '../../shared/domain/errors/DomainError.js';
+import { NotFoundError, ForbiddenError, ValidationError, ConflictError } from '../../shared/domain/errors/DomainError.js';
 
 export class EntryNotFoundError extends NotFoundError {
   constructor(id: number) {
@@ -15,6 +15,12 @@ export class DefinitionNotFoundError extends NotFoundError {
 export class WrongUserError extends ForbiddenError {
   constructor() {
     super('habit definition belongs to a different user');
+  }
+}
+
+export class ArchivedHabitEntryError extends ConflictError {
+  constructor() {
+    super('habit is archived: its entries can no longer change');
   }
 }
 

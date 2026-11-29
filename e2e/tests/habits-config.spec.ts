@@ -628,56 +628,105 @@ test.describe('Habits configuration feature', () => {
     });
   });
 
-  // ── Delete habit (has entries) ────────────────────────────────────────────
+  // ── Delete habit (has entries): Archive or Delete completely ──────────────
 
   test.describe('Delete habit (has entries)', () => {
-    test('alert dialog shows block message and Delete button is disabled', async ({ page }) => {
-      // Create a habit via the UI.
+    async function createHabitWithEntry(page: import('@playwright/test').Page, name: string) {
       await page.goto('/settings');
       await page.getByRole('button', { name: 'New', exact: true }).click();
-      await page.getByRole('dialog').getByLabel('Name').fill('Blocked Delete Habit');
+      await page.getByRole('dialog').getByLabel('Name').fill(name);
       await page.getByRole('combobox', { name: 'Type' }).click();
       await page.getByRole('option', { name: 'Workout' }).click();
       await page.getByRole('button', { name: 'Add habit' }).click();
       await expect(page.getByRole('dialog')).not.toBeVisible();
 
-      // Log an entry to make hasEntries true.
-      await openLogDialogForHabit(page, 'Blocked Delete Habit');
+      await openLogDialogForHabit(page, name);
       await page.getByLabel('Duration (min)').fill('15');
       await page.getByRole('button', { name: 'Log entry' }).click();
       await expect(page.getByRole('dialog')).not.toBeVisible();
-
-      // Navigate to Settings and open the delete alert dialog.
       await page.goto('/settings');
-      await page.getByRole('button', { name: 'Delete Blocked Delete Habit' }).click();
+    }
 
-      await expect(page.getByRole('alertdialog')).toBeVisible();
-
-      // The description should explain why deletion is blocked.
-      await expect(
-        page.getByText('This habit has logged entries and cannot be deleted.'),
-      ).toBeVisible();
-
-      // The Delete button must be disabled.
-      await expect(
-        page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }),
-      ).toBeDisabled();
-    });
-
-    test('Cancel button in the blocked delete dialog closes it and keeps the habit', async ({
+    test('the dialog offers Archive and Delete completely and says how many Entries go', async ({
       page,
     }) => {
-      // Navigate to settings — "Blocked Delete Habit" still exists from the previous test.
+      await createHabitWithEntry(page, 'Two Options Habit');
+
+      await page.getByRole('button', { name: 'Delete Two Options Habit' }).click();
+
+      const dialog = page.getByRole('alertdialog');
+      await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByText('Two Options Habit and its 1 entry will be deleted permanently.'),
+      ).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Archive' })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Delete completely' })).toBeVisible();
+
+      // Cancel keeps the habit.
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).not.toBeVisible();
+      await expect(page.getByText('Two Options Habit')).toBeVisible();
+    });
+
+    test('Delete completely removes the habit and its Entries from Settings, the log picker and Home', async ({
+      page,
+    }) => {
+      await createHabitWithEntry(page, 'Gone Habit');
+      await page.goto('/');
+      await expect(page.getByText('Gone Habit').first()).toBeVisible();
+
       await page.goto('/settings');
-
-      await page.getByRole('button', { name: 'Delete Blocked Delete Habit' }).click();
-      await expect(page.getByRole('alertdialog')).toBeVisible();
-
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('button', { name: 'Delete Gone Habit' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete completely' }).click();
 
       await expect(page.getByRole('alertdialog')).not.toBeVisible();
-      // The habit is still present.
-      await expect(page.getByText('Blocked Delete Habit')).toBeVisible();
+      await expect(page.getByText('Gone Habit')).not.toBeVisible();
+
+      await page.goto('/');
+      await expect(page.getByText('Gone Habit')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Log entry' }).click();
+      await page.getByRole('combobox', { name: 'Habit' }).click();
+      await expect(page.getByRole('option', { name: 'Gone Habit' })).toHaveCount(0);
+    });
+
+    test('Archive retires the habit everywhere but keeps it under Archived, where it can be deleted completely', async ({
+      page,
+    }) => {
+      await createHabitWithEntry(page, 'Retired Habit');
+
+      await page.getByRole('button', { name: 'Delete Retired Habit' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Archive' }).click();
+
+      // Gone from the active list; present, collapsed, in the Archived group.
+      await expect(page.getByRole('button', { name: 'Delete Retired Habit' })).toHaveCount(0);
+      const group = page.getByRole('button', { name: /^Archived/ });
+      await expect(group).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByText('Retired Habit')).toHaveCount(0);
+
+      // Gone from the log picker.
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Log entry' }).click();
+      await page.getByRole('combobox', { name: 'Habit' }).click();
+      await expect(page.getByRole('option', { name: 'Retired Habit' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+
+      // Still there for Metrics, under Archived.
+      await page.goto('/metrics');
+      const metricsGroup = page.getByRole('button', { name: /^Archived/ });
+      await metricsGroup.click();
+      await expect(page.getByRole('grid', { name: 'Retired Habit heatmap' })).toBeVisible();
+
+      // Delete it completely from Settings.
+      await page.goto('/settings');
+      await page.getByRole('button', { name: /^Archived/ }).click();
+      await expect(page.getByText('Retired Habit')).toBeVisible();
+      await page.getByRole('button', { name: 'Delete completely Retired Habit' }).click();
+      await expect(
+        page.getByRole('alertdialog').getByText('Retired Habit and its 1 entry will be deleted permanently.'),
+      ).toBeVisible();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete completely' }).click();
+      await expect(page.getByText('Retired Habit')).toHaveCount(0);
     });
   });
 });

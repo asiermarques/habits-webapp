@@ -129,3 +129,114 @@ describe('backup import (merge, skip duplicates)', () => {
     expect(bBundle.entries.some((e) => e.habitName === 'Secret habit')).toBe(false);
   });
 });
+
+describe('Archived Habits in a backup', () => {
+  const archive = (id: number) => request(app).post(`/api/habit-definitions/${id}/archive`);
+  const listHabits = async (userId: number) =>
+    (await request(app).get('/api/habit-definitions').query({ userId })).body as HabitDefinition[];
+
+  // Archived "Running" and an active "Running", each with its own Entries.
+  async function sourceWithDuplicateNames() {
+    const src = await createUser('Source');
+    const old = await createHabit(src.id, { name: 'Running', type: 'workout' });
+    await logEntry(old.id, src.id, '2026-11-01', { duration: 20 });
+    await logEntry(old.id, src.id, '2026-11-02', { duration: 25 });
+    await archive(old.id);
+    const current = await createHabit(src.id, { name: 'Running', type: 'workout' });
+    await logEntry(current.id, src.id, '2026-11-03', { duration: 40 });
+    return { src, old, current };
+  }
+
+  it('exports Archived Habits marked as archived, with their Entries', async () => {
+    const { src } = await sourceWithDuplicateNames();
+
+    const bundle = await getBackup(src.id);
+
+    const defs = bundle.habitDefinitions.filter((d) => d.name === 'Running');
+    expect(defs.map((d) => !!d.archived).sort()).toEqual([false, true]);
+    expect(new Set(defs.map((d) => d.key)).size).toBe(2);
+    expect(bundle.entries.filter((e) => e.habitName === 'Running')).toHaveLength(3);
+  });
+
+  it('round-trips into a fresh User: one active and one archived "Running", each with its own Entries', async () => {
+    const { src } = await sourceWithDuplicateNames();
+    const bundle = await getBackup(src.id);
+    const dest = await createUser('Dest');
+
+    const res = await importBundle(dest.id, bundle);
+    expect(res.status).toBe(200);
+
+    const running = (await listHabits(dest.id)).filter((h) => h.name === 'Running');
+    const archived = running.filter((h) => h.archived);
+    const active = running.filter((h) => !h.archived);
+    expect(archived).toHaveLength(1);
+    expect(active).toHaveLength(1);
+    expect(archived[0].entryCount).toBe(2);
+    expect(active[0].entryCount).toBe(1);
+  });
+
+  it('is safe to import twice: nothing is duplicated', async () => {
+    const { src } = await sourceWithDuplicateNames();
+    const bundle = await getBackup(src.id);
+    const dest = await createUser('Dest');
+    await importBundle(dest.id, bundle);
+    const before = await listHabits(dest.id);
+
+    const again = await importBundle(dest.id, bundle);
+
+    expect(again.status).toBe(200);
+    expect((again.body as ImportResult).entriesCreated).toBe(0);
+    expect((again.body as ImportResult).habitsCreated).toBe(0);
+    expect(await listHabits(dest.id)).toEqual(before);
+  });
+
+  it('does not match an active habit with an archived one of the same name', async () => {
+    const { src } = await sourceWithDuplicateNames();
+    const bundle = await getBackup(src.id);
+    const dest = await createUser('Dest');
+    const mine = await createHabit(dest.id, { name: 'Running', type: 'workout' });
+
+    await importBundle(dest.id, bundle);
+
+    const running = (await listHabits(dest.id)).filter((h) => h.name === 'Running');
+    expect(running).toHaveLength(2); // the one I already had (active) + the imported archived one
+    expect(running.find((h) => h.id === mine.id)!.archived).toBe(false);
+    expect(running.filter((h) => h.archived)).toHaveLength(1);
+  });
+
+  it('still imports a bundle from before this change, as active habits', async () => {
+    const dest = await createUser('Dest');
+
+    const res = await importBundle(dest.id, {
+      habitDefinitions: [{ name: 'Cycling', type: 'workout', positive: true, color: '#3b82f6' }],
+      entries: [{ habitName: 'Cycling', date: '2026-11-05', data: { duration: 30 } }],
+    });
+
+    expect(res.status).toBe(200);
+    const cycling = (await listHabits(dest.id)).find((h) => h.name === 'Cycling')!;
+    expect(cycling).toMatchObject({ archived: false, entryCount: 1 });
+  });
+
+  it('rejects an Archived Habit with no Entries in the bundle', async () => {
+    const dest = await createUser('Dest');
+
+    const res = await importBundle(dest.id, {
+      habitDefinitions: [
+        { name: 'Ghost', type: 'custom', positive: true, color: '#3b82f6', archived: true, key: 'k1' },
+      ],
+    });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects entries pointing at an unknown habit key', async () => {
+    const dest = await createUser('Dest');
+
+    const res = await importBundle(dest.id, {
+      habitDefinitions: [{ name: 'Run', type: 'workout', positive: true, color: '#3b82f6', key: 'k1' }],
+      entries: [{ habitName: 'Run', habitKey: 'nope', date: '2026-11-05', data: { duration: 30 } }],
+    });
+
+    expect(res.status).toBe(400);
+  });
+});

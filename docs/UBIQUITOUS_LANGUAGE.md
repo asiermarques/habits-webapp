@@ -16,6 +16,8 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 | -------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | **Habit Definition** | A per-**User** catalogue item describing a habit to track (name, archetype, positive flag, color).               | Habit (when meaning the catalogue item), habit type config |
 | **Archetype**        | The kind of **Habit Definition**: `workout`, `writing`, or `custom`. Determines which **Entry Data** shape applies. | Habit type, category, kind          |
+| **Archived Habit**   | A **Habit Definition** with **Entries** that the **User** retired instead of deleting: its **Entries** are kept, it leaves every active surface, and it can no longer change. One-way. Shown in the Settings *Archived* group and the Metrics *Archived* section. | Hidden habit, disabled habit, inactive habit, soft-deleted habit |
+| **Delete completely** | Deleting a **Habit Definition** together with all of its **Entries**, permanently. Offered next to *Archive* when the habit has **Entries**. | Purge, hard delete, erase |
 | **Positive Habit**   | A **Habit Definition** the **User** wants to do more of. Workout and Writing are always positive.                | Good habit                          |
 | **Negative Habit**   | A **Habit Definition** the **User** wants to do less of. Only Custom **Habit Definitions** can be negative.      | Bad habit, vice                     |
 
@@ -54,7 +56,7 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 | ------------ | ----------------------------------------------------------------------------------------------------------- | -------------------- |
 | **Settings** | Global singleton key/value store shared across all **Users**.                                               | Config, preferences  |
 | **Currency** | The ISO code (`EUR`, `USD`, `GBP`, `JPY`, `CHF`, `CAD`, `AUD`) used to render **Cost Spent**. Default `EUR`. | Money unit           |
-| **Backup**   | A portable JSON bundle of one **User**'s **Habit Definitions** and **Entries**, used to export and re-import their data. **Entries** reference their **Habit Definition** by name. | Dump, snapshot, archive |
+| **Backup**   | A portable JSON bundle of one **User**'s **Habit Definitions** and **Entries**, used to export and re-import their data. **Entries** reference their **Habit Definition** by a bundle-local key (or by name in older bundles); it includes **Archived Habits**. | Dump, snapshot |
 
 ## Rewards
 
@@ -81,10 +83,11 @@ Canonical vocabulary for the habits app. Bootstrapped from `PRODUCT.md` and `ARC
 - A **Habit Definition** has one **Archetype** and is owned by exactly one **User**.
 - An **Entry** belongs to one **User** and one **Habit Definition**; cross-user references are rejected (HTTP 403).
 - An **Entry** has exactly one **Entry Data** row matching its **Habit Definition**'s **Archetype**.
-- A **Habit Definition** with any **Entry** cannot change **Archetype** nor be deleted (HTTP 409).
+- A **Habit Definition** with any **Entry** cannot change **Archetype** (HTTP 409). It can be deleted completely (the habit and all its **Entries** go) or archived.
+- An **Archived Habit** is one-way and only possible for a habit with **Entries**: it keeps them, accepts no change (HTTP 409) and has no **Reward** or **Routine**.
 - Exactly one **User** is the **Default User**; deleting it promotes the next-oldest.
 - **Currency** is global — not per-**User**.
-- A **Routine** belongs to one **User** and contains at least two of that **User**'s Positive **Habit Definitions**; a habit may be in several **Routines**. A habit that is deleted or turns negative leaves every **Routine**, and a **Routine** left with fewer than two habits is deleted.
+- A **Routine** belongs to one **User** and contains at least two of that **User**'s Positive **Habit Definitions**; a habit may be in several **Routines**. A habit that is deleted, archived or turns negative leaves every **Routine**, and a **Routine** left with fewer than two habits is deleted.
 - A **Reward** belongs to a **Habit Definition** or to a **Routine**, never both. A habit is covered by at most one active **Reward**, its own or one of its **Routines**'. Deleting a **Routine** abandons its active **Reward**.
 - A positive **Habit Definition** has at most one active **Reward**, either a **Priced Reward** or a **Continuous Reward**. A **Continuous Reward** that gets a name and price becomes a **Priced Reward** and stays the same **Reward**; a **Priced Reward** switched to continuous is abandoned and a new **Continuous Reward** starts.
 

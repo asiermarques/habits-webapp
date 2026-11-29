@@ -22,7 +22,7 @@ const habit = (overrides: Partial<HabitDefinition>): HabitDefinition => ({
   positive: true,
   color: '#3b82f6',
   createdAt: '',
-  hasEntries: false,
+  hasEntries: false, entryCount: 0, archived: false,
   ...overrides,
 });
 

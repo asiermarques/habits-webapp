@@ -34,14 +34,17 @@ export function buildBackup(userId: number, today: string): BackupBundle {
     .orderBy(asc(habitDefinitions.id))
     .all();
 
-  const habitDefinitionsOut: BackupHabitDefinition[] = defs.map((d) => ({
+  // `key` is a bundle-local label, not the database id (ids are not portable).
+  const habitDefinitionsOut: BackupHabitDefinition[] = defs.map((d, i) => ({
+    key: `h${i + 1}`,
     name: d.name,
     type: d.type,
     positive: d.positive,
     color: d.color,
+    ...(d.archivedAt !== null && { archived: true }),
   }));
 
-  const idToName = new Map(defs.map((d) => [d.id, d.name]));
+  const idToDef = new Map(defs.map((d, i) => [d.id, { name: d.name, key: `h${i + 1}` }]));
 
   const entryRows = db
     .select({
@@ -84,7 +87,8 @@ export function buildBackup(userId: number, today: string): BackupBundle {
         ? writing.get(r.id)
         : custom.get(r.id);
     return {
-      habitName: idToName.get(r.habitDefinitionId)!,
+      habitName: idToDef.get(r.habitDefinitionId)!.name,
+      habitKey: idToDef.get(r.habitDefinitionId)!.key,
       date: r.date,
       data: data ?? ({} as EntryData),
     };

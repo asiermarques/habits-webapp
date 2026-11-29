@@ -61,7 +61,7 @@ export function createApp() {
     { findById: (id) => habitRepo.findById(id) },
     rewardRepo,
   );
-  const habitRepo = new DrizzleHabitDefinitionRepository(entryRepo, rewardRepo, routineRepo);
+  const habitRepo = new DrizzleHabitDefinitionRepository(entryRepo, rewardRepo, routineRepo, entryRepo);
   const userRepo = new DrizzleUserRepository({ seedFor: (id) => habitRepo.seedFor(id) });
 
   // All data-bearing endpoints live under /api so they never collide with the

@@ -1,5 +1,5 @@
 // READ MODEL — by-type weekly breakdown query.
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, gte, lte, isNull } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { entries, entryCustomData, entryWorkoutData, habitDefinitions } from '../../shared/db/schema.js';
 import type { ByTypeMetrics, ByTypeWeek, HabitType } from '@habitsapp/shared';
@@ -25,7 +25,14 @@ export function getByTypeMetrics({ userId, today }: RangeInput): ByTypeMetrics {
     .innerJoin(habitDefinitions, eq(entries.habitDefinitionId, habitDefinitions.id))
     .leftJoin(entryWorkoutData, eq(entryWorkoutData.entryId, entries.id))
     .leftJoin(entryCustomData, eq(entryCustomData.entryId, entries.id))
-    .where(and(eq(entries.userId, userId), gte(entries.date, rangeStart), lte(entries.date, rangeEnd)))
+    .where(
+      and(
+        eq(entries.userId, userId),
+        isNull(habitDefinitions.archivedAt),
+        gte(entries.date, rangeStart),
+        lte(entries.date, rangeEnd),
+      ),
+    )
     .groupBy(entries.date, habitDefinitions.type)
     .all();
 

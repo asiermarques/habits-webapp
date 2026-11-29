@@ -17,13 +17,21 @@ const users: User[] = [
 
 const reading: HabitDefinition = {
   id: 10, userId: 1, name: 'Reading', type: 'custom', positive: true,
-  color: '#3b82f6', createdAt: 'now', hasEntries: true,
+  color: '#3b82f6', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false,
 };
 const fastFood: HabitDefinition = {
   id: 11, userId: 1, name: 'Fast food', type: 'custom', positive: false,
-  color: '#ef4444', createdAt: 'now', hasEntries: true,
+  color: '#ef4444', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false,
 };
-const habits = [reading, fastFood];
+const retired: HabitDefinition = {
+  id: 12, userId: 1, name: 'Old rowing', type: 'workout', positive: true,
+  color: '#16a34a', createdAt: 'now', hasEntries: true, entryCount: 3, archived: true,
+};
+const retiredBad: HabitDefinition = {
+  id: 13, userId: 1, name: 'Old vice', type: 'custom', positive: false,
+  color: '#ef4444', createdAt: 'now', hasEntries: true, entryCount: 1, archived: true,
+};
+let habits = [reading, fastFood];
 
 const heatmap: HeatmapMetrics = {
   rangeStart: '2025-11-10', // Mon (26 weeks before 2026-05-10)
@@ -41,6 +49,7 @@ const heatmap: HeatmapMetrics = {
       days: [{ date: '2026-04-01', count: 2 }],
     },
   ],
+  archivedHabits: [],
 };
 
 function makeFetch(body: HeatmapMetrics) {
@@ -56,6 +65,7 @@ describe('HeatmapSection', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    habits = [reading, fastFood];
   });
 
   it('renders one card per habit with the entry totals', async () => {
@@ -133,5 +143,58 @@ describe('HeatmapSection', () => {
     await waitFor(() =>
       expect(screen.getByText('No habits configured yet.')).toBeInTheDocument(),
     );
+  });
+
+  describe('Archived section', () => {
+    const withArchived: HeatmapMetrics = {
+      ...heatmap,
+      archivedHabits: [
+        { habitDefinitionId: 12, days: [{ date: '2026-05-01', count: 3 }] },
+        { habitDefinitionId: 13, days: [] },
+      ],
+    };
+
+    function renderSection() {
+      render(
+        <TestProviders>
+          <HeatmapSection />
+        </TestProviders>,
+      );
+    }
+
+    it('is not shown without Archived Habits', async () => {
+      vi.stubGlobal('fetch', makeFetch(heatmap));
+      renderSection();
+
+      await screen.findByText('Reading');
+      expect(screen.queryByRole('button', { name: /Archived/ })).not.toBeInTheDocument();
+    });
+
+    it('is collapsed by default and keeps Archived Habits out of the main heatmaps', async () => {
+      habits = [reading, fastFood, retired, retiredBad];
+      vi.stubGlobal('fetch', makeFetch(withArchived));
+      renderSection();
+
+      const toggle = await screen.findByRole('button', { name: /Archived/ });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('Old rowing')).not.toBeInTheDocument();
+      expect(screen.getAllByRole('grid')).toHaveLength(2);
+    });
+
+    it('expands to one 26-week heatmap per Archived Habit, empty when it has no recent days', async () => {
+      habits = [reading, fastFood, retired, retiredBad];
+      vi.stubGlobal('fetch', makeFetch(withArchived));
+      const { default: userEvent } = await import('@testing-library/user-event');
+      renderSection();
+
+      await userEvent.setup().click(await screen.findByRole('button', { name: /Archived/ }));
+
+      expect(screen.getByText('Old rowing')).toBeInTheDocument();
+      expect(screen.getByText('3 ENTRIES')).toBeInTheDocument();
+      const oldVice = screen.getByRole('grid', { name: 'Old vice heatmap' });
+      expect(within(oldVice).getAllByRole('gridcell')).toHaveLength(182);
+      // empty grid: no cell carries a count
+      expect(within(oldVice).queryByLabelText(/: [1-9]\d* entries/)).not.toBeInTheDocument();
+    });
   });
 });

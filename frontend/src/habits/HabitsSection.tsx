@@ -25,6 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { CollapsibleGroup } from '@/components/CollapsibleGroup';
 import { useUserContext } from '@/users/UserContext';
 import { t } from '@/lib/i18n';
 import { formatCurrency } from '@/lib/currency';
@@ -34,6 +35,8 @@ import { CreateRewardDialog } from '@/rewards/CreateRewardDialog';
 import { EditRewardDialog } from '@/rewards/EditRewardDialog';
 import { HabitForm } from './HabitForm';
 import {
+  useArchiveHabitDefinition,
+  useArchivedHabitDefinitionsQuery,
   useCreateHabitDefinition,
   useDeleteHabitDefinition,
   useHabitDefinitionsQuery,
@@ -57,9 +60,11 @@ export function HabitsSection() {
   const { activeUser } = useUserContext();
   const userId = activeUser?.id ?? 0;
   const { data: habits = [], isLoading } = useHabitDefinitionsQuery(userId);
+  const { data: archivedHabits = [] } = useArchivedHabitDefinitionsQuery(userId);
   const createHabit = useCreateHabitDefinition(userId);
   const updateHabit = useUpdateHabitDefinition(userId);
   const deleteHabit = useDeleteHabitDefinition(userId);
+  const archiveHabit = useArchiveHabitDefinition(userId);
   const { data: rewards = [] } = useRewardsQuery(userId);
   const { data: settings } = useSettingsQuery();
   const [rewardTarget, setRewardTarget] = useState<HabitDefinition | null>(null);
@@ -135,6 +140,21 @@ export function HabitsSection() {
         )}
       </div>
 
+      {archivedHabits.length > 0 && (
+        <CollapsibleGroup title={t('settings.habits.archived')} count={archivedHabits.length}>
+          <ul className="divide-y divide-hairline rounded-md border border-hairline bg-card">
+            {archivedHabits.map((habit) => (
+              <ArchivedHabitRow
+                key={habit.id}
+                habit={habit}
+                typeLabel={typeLabels[habit.type]}
+                onDelete={() => setPendingDelete(habit)}
+              />
+            ))}
+          </ul>
+        </CollapsibleGroup>
+      )}
+
       <Dialog open={dialog.kind !== 'closed'} onOpenChange={(open) => !open && closeDialog()}>
         <DialogContent>
           <DialogHeader>
@@ -191,21 +211,38 @@ export function HabitsSection() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDelete?.hasEntries
-                ? t('settings.habits.deleteBlocked')
+                ? t(
+                    pendingDelete.entryCount === 1
+                      ? 'settings.habits.deleteWithEntries.one'
+                      : 'settings.habits.deleteWithEntries.other',
+                    { name: pendingDelete.name, count: String(pendingDelete.entryCount) },
+                  )
                 : t('action.cantUndo')}
             </AlertDialogDescription>
+            {pendingDelete?.hasEntries && !pendingDelete.archived && (
+              <p className="text-sm text-ink-soft">{t('settings.habits.archiveHint')}</p>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('action.cancel')}</AlertDialogCancel>
+            {pendingDelete?.hasEntries && !pendingDelete.archived && (
+              <AlertDialogAction
+                onClick={() => {
+                  archiveHabit.mutate(pendingDelete.id);
+                  setPendingDelete(null);
+                }}
+              >
+                {t('settings.habits.archive')}
+              </AlertDialogAction>
+            )}
             <AlertDialogAction
               onClick={() => {
                 if (pendingDelete) deleteHabit.mutate(pendingDelete.id);
                 setPendingDelete(null);
               }}
-              disabled={pendingDelete?.hasEntries}
               className="bg-ember hover:bg-ember/90"
             >
-              {t('action.delete')}
+              {pendingDelete?.hasEntries ? t('settings.habits.deleteCompletely') : t('action.delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -307,6 +344,40 @@ function HabitRow({
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
+    </li>
+  );
+}
+
+type ArchivedHabitRowProps = {
+  habit: HabitDefinition;
+  typeLabel: string;
+  onDelete: () => void;
+};
+
+// An Archived Habit is read-only: no edit, Reward or reorder, only the way out.
+function ArchivedHabitRow({ habit, typeLabel, onDelete }: ArchivedHabitRowProps) {
+  return (
+    <li className="flex items-center justify-between gap-2 px-3 py-2">
+      <span className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden
+          className="inline-block h-3 w-3 shrink-0 rounded-full"
+          style={{ backgroundColor: habit.color }}
+        />
+        <span className="min-w-0">
+          <span className="block truncate">{habit.name}</span>
+          <span className="block text-xs text-ink-soft">{typeLabel}</span>
+        </span>
+      </span>
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={onDelete}
+        aria-label={t('settings.habits.deleteCompletelyAria', { name: habit.name })}
+        className="text-ember hover:text-ember/80"
+      >
+        <Trash2 className="h-4 w-4" />
+      </Button>
     </li>
   );
 }

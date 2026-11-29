@@ -27,7 +27,7 @@ export type InsertRewardInput = RewardTarget &
 // the habit-definitions repository; declared here so this slice never imports
 // another slice's domain or infrastructure.
 export interface HabitLookup {
-  findById(id: number): { id: number; userId: number; positive: boolean } | undefined;
+  findById(id: number): { id: number; userId: number; positive: boolean; archived?: boolean } | undefined;
 }
 
 // Port onto Routines, injected from app.ts like HabitLookup. Structurally

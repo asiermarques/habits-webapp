@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useDeleteHabitDefinition, useUpdateHabitDefinition } from '../queries';
+import { useArchiveHabitDefinition, useDeleteHabitDefinition, useUpdateHabitDefinition } from '../queries';
 import { makeQueryClient } from '@/test/test-utils';
 import { apiFetch } from '@/lib/api';
 
@@ -50,5 +50,34 @@ describe('habit definition mutations and Rewards', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidatedRoots(invalidate)).toContain('rewards');
+  });
+
+  // Deleting completely removes Entries, which feed the log, the metrics, the Pot
+  // and today's Routine completion; archiving hides them from the same places.
+  type RetireHook = () => { mutate: (id: number) => void; isSuccess: boolean };
+  it.each<[string, RetireHook]>([
+    ['deleted completely', () => useDeleteHabitDefinition(1)],
+    ['archived', () => useArchiveHabitDefinition(1)],
+  ])('refreshes everything derived from Entries after a habit is %s', async (_label, hook) => {
+    const { invalidate, wrapper } = setup();
+    const { result } = renderHook(hook, { wrapper });
+
+    result.current.mutate(5);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const roots = invalidatedRoots(invalidate);
+    for (const root of ['habit-definitions', 'entries', 'metrics', 'rewards', 'routines']) {
+      expect(roots).toContain(root);
+    }
+  });
+
+  it('posts to the archive endpoint', async () => {
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useArchiveHabitDefinition(1), { wrapper });
+
+    result.current.mutate(5);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(apiFetchMock).toHaveBeenCalledWith('/habit-definitions/5/archive', { method: 'POST' });
   });
 });

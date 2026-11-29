@@ -623,7 +623,7 @@ describe('RewardsBlock week track and invitation', () => {
     positive: true,
     color: '#4a6f54',
     createdAt: 'now',
-    hasEntries: true,
+    hasEntries: true, entryCount: 1, archived: false,
   };
 
   function mockWithHabits(rewards: ActiveReward[], habits: unknown[] = [running]) {
@@ -749,8 +749,8 @@ describe('RewardsBlock log today', () => {
 
   function mockWith(rewards: ActiveReward[]) {
     const habits = [
-      { id: 1, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#4a6f54', createdAt: 'now', hasEntries: true },
-      { id: 2, userId: 1, name: 'Alpha', type: 'custom', positive: true, color: '#d49f75', createdAt: 'now', hasEntries: false },
+      { id: 1, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#4a6f54', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false },
+      { id: 2, userId: 1, name: 'Alpha', type: 'custom', positive: true, color: '#d49f75', createdAt: 'now', hasEntries: false, entryCount: 0, archived: false },
     ];
     apiFetchMock.mockImplementation(async (path: string) => {
       if (path === '/users') return [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now' }];
@@ -792,7 +792,7 @@ describe('RewardsBlock log today', () => {
 describe('RewardsBlock with a Routine Reward', () => {
   // Thursday 2026-11-26. "Morning" needs Meditate (10), Stretch (11) and Journal (12).
   const habit = (id: number, name: string) => ({
-    id, userId: 1, name, type: 'custom', positive: true, color: '#3b82f6', createdAt: '', hasEntries: false,
+    id, userId: 1, name, type: 'custom', positive: true, color: '#3b82f6', createdAt: '', hasEntries: false, entryCount: 0, archived: false,
   });
   const habits = [habit(10, 'Meditate'), habit(11, 'Stretch'), habit(12, 'Journal')];
 

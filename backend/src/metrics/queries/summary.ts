@@ -1,9 +1,9 @@
 // READ MODEL — 30-day summary score cards query.
-import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { entries, entryCustomData, entryWorkoutData, habitDefinitions } from '../../shared/db/schema.js';
 import type { HabitCount, SummaryMetrics } from '@habitsapp/shared';
-import { REP_COUNT_SQL } from './sql-fragments.js';
+import { NOT_ARCHIVED_SQL, REP_COUNT_SQL } from './sql-fragments.js';
 import { addDaysIso, isoToday } from './date-utils.js';
 
 export const SUMMARY_DAYS = 30;
@@ -26,7 +26,14 @@ export function getSummaryMetrics({ userId, today }: RangeInput): SummaryMetrics
     .from(entries)
     .leftJoin(entryWorkoutData, eq(entryWorkoutData.entryId, entries.id))
     .leftJoin(entryCustomData, eq(entryCustomData.entryId, entries.id))
-    .where(and(eq(entries.userId, userId), gte(entries.date, rangeStart), lte(entries.date, rangeEnd)))
+    .where(
+      and(
+        eq(entries.userId, userId),
+        NOT_ARCHIVED_SQL,
+        gte(entries.date, rangeStart),
+        lte(entries.date, rangeEnd),
+      ),
+    )
     .groupBy(entries.habitDefinitionId)
     .all();
 
@@ -38,7 +45,7 @@ export function getSummaryMetrics({ userId, today }: RangeInput): SummaryMetrics
   const allDefs = db
     .select({ id: habitDefinitions.id })
     .from(habitDefinitions)
-    .where(eq(habitDefinitions.userId, userId))
+    .where(and(eq(habitDefinitions.userId, userId), isNull(habitDefinitions.archivedAt)))
     .orderBy(asc(habitDefinitions.id))
     .all();
 
@@ -69,6 +76,7 @@ export function getSummaryMetrics({ userId, today }: RangeInput): SummaryMetrics
       and(
         eq(entries.userId, userId),
         eq(habitDefinitions.positive, false),
+        isNull(habitDefinitions.archivedAt),
         gte(entries.date, rangeStart),
         lte(entries.date, rangeEnd),
       ),

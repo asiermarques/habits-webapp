@@ -17,6 +17,9 @@ export interface HabitDefinitionRepository {
   findById(id: number): HabitDefinition | undefined;
   insert(input: InsertInput): HabitDefinition;
   update(id: number, patch: HabitPatch): HabitDefinition;
+  // Retires a habit that has Entries: keeps them, takes the habit out of every
+  // active surface. Same side effects as delete, minus removing the Entries.
+  archive(id: number): HabitDefinition;
   delete(id: number): void;
   countPositiveByUser(userId: number): number;
   seedFor(userId: number): void;
