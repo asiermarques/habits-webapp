@@ -24,8 +24,8 @@ const users: User[] = [
 ];
 
 const habitDefs: HabitDefinition[] = [
-  { id: 10, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#16a34a', createdAt: '', hasEntries: true, entryCount: 1, archived: false },
-  { id: 11, userId: 1, name: 'Journal', type: 'writing', positive: true, color: '#2563eb', createdAt: '', hasEntries: true, entryCount: 1, archived: false },
+  { id: 10, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#16a34a', createdAt: '', hasEntries: true, entryCount: 1, archived: false, paused: false },
+  { id: 11, userId: 1, name: 'Journal', type: 'writing', positive: true, color: '#2563eb', createdAt: '', hasEntries: true, entryCount: 1, archived: false, paused: false },
 ];
 
 function makeWeeks(): ByHabitMetrics {

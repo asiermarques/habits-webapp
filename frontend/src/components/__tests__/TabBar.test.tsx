@@ -15,7 +15,7 @@ function jsonResponse(body: unknown) {
 const aUser: User = { id: 1, name: 'Alice', isDefault: true, createdAt: 'now' };
 const aHabit: HabitDefinition = {
   id: 10, userId: 1, name: 'Reading', type: 'custom', positive: true,
-  color: '#3b82f6', createdAt: 'now', hasEntries: false, entryCount: 0, archived: false,
+  color: '#3b82f6', createdAt: 'now', hasEntries: false, entryCount: 0, archived: false, paused: false,
 };
 
 type Stub = { users?: User[]; habits?: HabitDefinition[]; rewards?: unknown[]; history?: unknown[] };
@@ -84,6 +84,22 @@ describe('TabBar', () => {
     renderAt();
 
     await waitFor(() => expect(screen.getByLabelText('Log entry')).toBeDisabled());
+  });
+
+  it('does not offer a Paused Habit in the log picker', async () => {
+    stubFetch({
+      users: [aUser],
+      habits: [aHabit, { ...aHabit, id: 11, name: 'Running', paused: true }],
+    });
+    const user = userEvent.setup();
+    renderAt();
+
+    await waitFor(() => expect(screen.getByLabelText('Log entry')).not.toBeDisabled());
+    await user.click(screen.getByLabelText('Log entry'));
+    await user.click(await screen.findByRole('combobox', { name: /habit/i }));
+
+    expect(await screen.findByRole('option', { name: /Reading/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Running/ })).not.toBeInTheDocument();
   });
 
   it('opens the log dialog from the centre button', async () => {

@@ -16,7 +16,7 @@ const users: User[] = [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now'
 
 const running: HabitDefinition = {
   id: 11, userId: 1, name: 'Running', type: 'workout', positive: true,
-  color: '#22c55e', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false,
+  color: '#22c55e', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false, paused: false,
 };
 
 const serverEntry: Entry = {

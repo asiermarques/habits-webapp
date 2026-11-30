@@ -5,12 +5,15 @@ import type {
   UpdateHabitDefinitionBody,
 } from '@habitsapp/shared';
 import { apiFetch } from '@/lib/api';
+import { todayIso } from '@/entries/date';
 
 export const habitDefinitionsKey = (userId: number) =>
   ['habit-definitions', userId] as const;
 
 const activeOnly = (habits: HabitDefinition[]) => habits.filter((h) => !h.archived);
 const archivedOnly = (habits: HabitDefinition[]) => habits.filter((h) => h.archived);
+const unpausedOnly = (habits: HabitDefinition[]) => habits.filter((h) => !h.archived && !h.paused);
+const pausedOnly = (habits: HabitDefinition[]) => habits.filter((h) => !h.archived && h.paused);
 
 function useAllHabitDefinitionsQuery<T>(userId: number, select: (habits: HabitDefinition[]) => T) {
   return useQuery({
@@ -33,6 +36,17 @@ export function useHabitDefinitionsQuery(userId: number) {
 // The Archived Habits, for the Settings Archived group and the Metrics Archived section.
 export function useArchivedHabitDefinitionsQuery(userId: number) {
   return useAllHabitDefinitionsQuery(userId, archivedOnly);
+}
+
+// The habits that can be logged now: the log picker and the Routine form read
+// this, so a Paused Habit is offered in neither.
+export function useUnpausedHabitDefinitionsQuery(userId: number) {
+  return useAllHabitDefinitionsQuery(userId, unpausedOnly);
+}
+
+// The Paused Habits, for the Metrics Paused section.
+export function usePausedHabitDefinitionsQuery(userId: number) {
+  return useAllHabitDefinitionsQuery(userId, pausedOnly);
 }
 
 export function useCreateHabitDefinition(userId: number) {
@@ -90,4 +104,33 @@ export function useArchiveHabitDefinition(userId: number) {
       apiFetch<HabitDefinition>(`/habit-definitions/${id}/archive`, { method: 'POST' }),
     onSuccess: () => invalidateAfterRetiring(qc, userId),
   });
+}
+
+// Pausing takes the habit out of its Routines (deleting a Routine left with one
+// habit and abandoning its Reward) and out of the Metrics main view; resuming
+// puts it back in Metrics and in its Reward's earning. Both are dated with the
+// User's local day.
+function usePauseToggle(userId: number, action: 'pause' | 'resume') {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<HabitDefinition>(`/habit-definitions/${id}/${action}`, {
+        method: 'POST',
+        body: { userId, today: todayIso() },
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: habitDefinitionsKey(userId) });
+      qc.invalidateQueries({ queryKey: ['metrics'] });
+      qc.invalidateQueries({ queryKey: ['rewards'] });
+      qc.invalidateQueries({ queryKey: ['routines'] });
+    },
+  });
+}
+
+export function usePauseHabitDefinition(userId: number) {
+  return usePauseToggle(userId, 'pause');
+}
+
+export function useResumeHabitDefinition(userId: number) {
+  return usePauseToggle(userId, 'resume');
 }

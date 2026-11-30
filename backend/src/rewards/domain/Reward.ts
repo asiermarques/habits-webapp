@@ -5,6 +5,7 @@ import {
   TransferAlreadyMarkedError,
   NegativeHabitRewardError,
   ArchivedHabitRewardError,
+  PausedHabitRewardError,
   ContinuousPricingIncompleteError,
   NotAPricedRewardError,
   RewardForbiddenError,
@@ -15,13 +16,21 @@ export type { Reward, RewardStatus };
 
 // The slice of a Habit Definition the Reward invariants need. Received through
 // the HabitLookup port so this slice never imports `habit-definitions/`.
-export type RewardHabit = { id: number; userId: number; positive: boolean; archived?: boolean };
+export type RewardHabit = {
+  id: number;
+  userId: number;
+  positive: boolean;
+  archived?: boolean;
+  paused?: boolean;
+};
 
 // Invariants for attaching a new Reward to a habit (ADR 0005): only positive
-// habits can carry one, and at most one Reward per habit may be active.
+// habits can carry one, and at most one Reward per habit may be active. A
+// Paused Habit keeps the Reward it has but gets no new one (006 OQ-001).
 export function assertCanAttachReward(habit: RewardHabit, activeRewardsOnHabit: number): void {
   if (!habit.positive) throw new NegativeHabitRewardError();
   if (habit.archived) throw new ArchivedHabitRewardError();
+  if (habit.paused) throw new PausedHabitRewardError();
   if (activeRewardsOnHabit > 0) throw new ActiveRewardExistsError();
 }
 

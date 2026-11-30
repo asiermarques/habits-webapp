@@ -55,6 +55,7 @@ describe('Home (Today)', () => {
         {
           id: 1, userId: 1, habitDefinitionId: 5, kind: 'continuous', tariff: 2.5, status: 'active',
           startDate: '2026-11-02', pot: 10.5, lastWeekEarned: 7.5, earningDates: [], previousTariffs: [],
+    pauses: [],
           prompts: [prompt('2026-11-16', 7.5), prompt('2026-11-09', 3, true)], createdAt: 'now',
         },
       ],

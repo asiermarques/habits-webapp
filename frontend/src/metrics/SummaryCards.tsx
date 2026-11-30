@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { HabitCount, HabitDefinition } from '@habitsapp/shared';
 import { useUserContext } from '@/users/UserContext';
-import { useHabitDefinitionsQuery } from '@/habits/queries';
+import { useUnpausedHabitDefinitionsQuery } from '@/habits/queries';
 import { useSettingsQuery } from '@/settings/queries';
 import { formatCurrency } from '@/lib/currency';
 import { getLocale } from '@/lib/locale';
@@ -11,7 +11,8 @@ import { useSummaryMetrics } from './queries';
 export function SummaryCards() {
   const { activeUser } = useUserContext();
   const userId = activeUser?.id ?? 0;
-  const { data: habits = [] } = useHabitDefinitionsQuery(userId);
+  // Paused Habits are set apart in Metrics, so they are not in "of N total".
+  const { data: habits = [] } = useUnpausedHabitDefinitionsQuery(userId);
   const { data, isLoading } = useSummaryMetrics(userId);
   const { data: settings } = useSettingsQuery();
   const currency = settings?.currency ?? 'EUR';

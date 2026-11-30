@@ -1,4 +1,4 @@
-import { currentWeek, firstWeekMinimum, type CurrentWeek } from '@habitsapp/shared/pot';
+import { currentWeek, firstWeekMinimum, isPausedDay, type CurrentWeek } from '@habitsapp/shared/pot';
 import { Pencil } from 'lucide-react';
 import type { ActiveReward, CurrencyCode, HabitDefinition } from '@habitsapp/shared';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { WeekTrack } from './WeekTrack';
 // The Reward's current, unsettled week (with queued offline changes applied)
 // and the shortest path to make today count: the log form with the Reward's
 // habit chosen, or, for a Routine, only the habits it still misses today.
+// A Reward whose habit is paused today offers no way to log: it accepts none.
 // Shared by the full card on Rewards and the compact one on Today.
 export function useRewardWeek(reward: ActiveReward, overlaid: OverlaidPot, today: string) {
   const { openLogFor, openLogForHabits } = useLogEntryDialog();
@@ -23,17 +24,27 @@ export function useRewardWeek(reward: ActiveReward, overlaid: OverlaidPot, today
     earningDates.map((date) => ({ date, recordedOn: date })),
     today,
   );
+  const paused = isPausedDay(reward, today);
   const missingToday = reward.routine
     ? reward.routine.habitDefinitionIds.filter((id) => !habitEarningDates?.[id]?.includes(today))
     : [];
-  const onLogToday = reward.routine
+  const logToday = reward.routine
     ? missingToday.length > 0
       ? () => openLogForHabits(missingToday)
       : undefined
     : habitId != null
       ? () => openLogFor(habitId)
       : undefined;
-  return { week, onLogToday };
+  return { week, onLogToday: paused ? undefined : logToday, paused };
+}
+
+// The quiet marker a Reward card carries while its habit is paused.
+export function PausedMarker() {
+  return (
+    <span className="shrink-0 rounded-full bg-paper-deep px-2 py-0.5 text-[0.6875rem] font-medium text-ink-soft">
+      {t('rewards.paused')}
+    </span>
+  );
 }
 
 export function rewardTitle(reward: ActiveReward): string {
@@ -54,7 +65,7 @@ type RewardCardProps = {
 // week that is earning right now — so a logged day visibly moves something.
 export function RewardCard({ reward, overlaid, habit, currency, today, onEdit }: RewardCardProps) {
   const { pot, pending, prompts, lastWeekEarned } = overlaid;
-  const { week, onLogToday } = useRewardWeek(reward, overlaid, today);
+  const { week, onLogToday, paused } = useRewardWeek(reward, overlaid, today);
   const title = rewardTitle(reward);
   const toMove = totalToMove(prompts);
   const transferred = totalTransferred(prompts);
@@ -71,6 +82,7 @@ export function RewardCard({ reward, overlaid, habit, currency, today, onEdit }:
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">
           {reward.routine ? reward.routine.name : habit?.name}
         </span>
+        {paused && <PausedMarker />}
         <Button
           size="icon-sm"
           variant="ghost"
@@ -102,7 +114,7 @@ export function RewardCard({ reward, overlaid, habit, currency, today, onEdit }:
         <WeekTrack
           week={week}
           today={today}
-          message={weekMessage(reward, pot, week, currency)}
+          message={paused ? pausedMessage(habit) : weekMessage(reward, pot, week, currency)}
           onLogToday={onLogToday}
         />
       </div>
@@ -182,6 +194,12 @@ function PricedProgress({ name, pot, price, week, currency }: PricedProgressProp
       </div>
     </div>
   );
+}
+
+// What the week says while the habit is paused: why it is not earning, with no
+// blame and no ask.
+export function pausedMessage(habit: HabitDefinition | undefined): string {
+  return t('rewards.week.paused', { habit: habit?.name ?? '' });
 }
 
 // What the current week is on course for, in one encouraging line. A week that

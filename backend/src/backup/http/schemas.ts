@@ -15,6 +15,7 @@ const backupHabitSchema = z.object({
   color: z.string().min(1),
   key: z.string().min(1).optional(),
   archived: z.boolean().optional(),
+  paused: z.boolean().optional(),
 });
 
 const backupEntrySchema = z.object({

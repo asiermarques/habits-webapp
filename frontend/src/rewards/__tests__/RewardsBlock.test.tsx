@@ -46,6 +46,7 @@ function reward(overrides: Partial<ActivePricedReward>): ActiveReward {
     pot: 0,
     earningDates: [],
     previousTariffs: [],
+    pauses: [],
     prompts: [],
     createdAt: '2026-11-26 10:00:00',
     ...overrides,
@@ -520,6 +521,7 @@ describe('RewardsBlock', () => {
       lastWeekEarned: 0,
       earningDates: [],
       previousTariffs: [],
+    pauses: [],
       prompts: [],
       createdAt: '2026-11-26 10:00:00',
       ...overrides,
@@ -623,7 +625,7 @@ describe('RewardsBlock week track and invitation', () => {
     positive: true,
     color: '#4a6f54',
     createdAt: 'now',
-    hasEntries: true, entryCount: 1, archived: false,
+    hasEntries: true, entryCount: 1, archived: false, paused: false,
   };
 
   function mockWithHabits(rewards: ActiveReward[], habits: unknown[] = [running]) {
@@ -734,6 +736,89 @@ describe('RewardsBlock week track and invitation', () => {
   });
 });
 
+describe('RewardsBlock with a Paused Habit', () => {
+  const running = {
+    id: 1, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#4a6f54',
+    createdAt: 'now', hasEntries: true, entryCount: 1, archived: false, paused: true,
+  };
+
+  beforeEach(() => {
+    apiFetchMock.mockReset();
+    discardAllPending();
+    localStorage.clear();
+    // Saturday 2026-11-28; the habit has been paused since Thursday 26.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 28, 12));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function renderPaused(overrides: Partial<ActivePricedReward> = {}) {
+    const paused = reward({
+      startDate: '2026-11-16',
+      earningDates: ['2026-11-23', '2026-11-24'],
+      pauses: [{ pausedOn: '2026-11-26', resumedOn: null }],
+      ...overrides,
+    });
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === '/users') return [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now' }];
+      if (path === '/rewards/settle') return { achieved: [] };
+      if (path.startsWith('/rewards')) return [paused];
+      if (path.startsWith('/habit-definitions')) return [running];
+      if (path === '/settings') return { currency: 'EUR', locale: 'en' };
+      return {};
+    });
+    render(
+      <TestProviders>
+        <RewardsBlock />
+      </TestProviders>,
+    );
+  }
+
+  it('marks the card as Paused', async () => {
+    renderPaused();
+    const card = (await screen.findByText('Running')).closest('li')!;
+    expect(within(card).getByText('Paused')).toBeInTheDocument();
+  });
+
+  it('shows the Paused Days as paused, not missed', async () => {
+    renderPaused();
+    const week = await screen.findByRole('list', { name: 'This week' });
+    const labels = [...week.querySelectorAll('li')].map((li) => li.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      `${formatDate('2026-11-23')}: counts`,
+      `${formatDate('2026-11-24')}: counts`,
+      `${formatDate('2026-11-25')}: not logged`,
+      `${formatDate('2026-11-26')}: paused`,
+      `${formatDate('2026-11-27')}: paused`,
+      `${formatDate('2026-11-28')}: paused`,
+      `${formatDate('2026-11-29')}: paused`,
+    ]);
+  });
+
+  it('says the habit is paused instead of what the week needs', async () => {
+    renderPaused();
+    expect(
+      await screen.findByText("Running is paused. Paused days don't count for or against the week."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/can't reach/)).not.toBeInTheDocument();
+  });
+
+  it('offers no Log today', async () => {
+    renderPaused();
+    await screen.findByText('Running');
+    expect(screen.queryByRole('button', { name: /log today/i })).not.toBeInTheDocument();
+  });
+
+  it('keeps pending to move and Mark as transferred', async () => {
+    renderPaused({ prompts: [{ weekStart: '2026-11-16', amount: 12, transferred: false }] });
+    expect(await screen.findByText('Pending to move: 12 EUR')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /mark as transferred/i })).toBeInTheDocument();
+  });
+});
+
 describe('RewardsBlock log today', () => {
   beforeEach(() => {
     apiFetchMock.mockReset();
@@ -749,8 +834,8 @@ describe('RewardsBlock log today', () => {
 
   function mockWith(rewards: ActiveReward[]) {
     const habits = [
-      { id: 1, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#4a6f54', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false },
-      { id: 2, userId: 1, name: 'Alpha', type: 'custom', positive: true, color: '#d49f75', createdAt: 'now', hasEntries: false, entryCount: 0, archived: false },
+      { id: 1, userId: 1, name: 'Running', type: 'workout', positive: true, color: '#4a6f54', createdAt: 'now', hasEntries: true, entryCount: 1, archived: false, paused: false },
+      { id: 2, userId: 1, name: 'Alpha', type: 'custom', positive: true, color: '#d49f75', createdAt: 'now', hasEntries: false, entryCount: 0, archived: false, paused: false },
     ];
     apiFetchMock.mockImplementation(async (path: string) => {
       if (path === '/users') return [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now' }];
@@ -792,7 +877,7 @@ describe('RewardsBlock log today', () => {
 describe('RewardsBlock with a Routine Reward', () => {
   // Thursday 2026-11-26. "Morning" needs Meditate (10), Stretch (11) and Journal (12).
   const habit = (id: number, name: string) => ({
-    id, userId: 1, name, type: 'custom', positive: true, color: '#3b82f6', createdAt: '', hasEntries: false, entryCount: 0, archived: false,
+    id, userId: 1, name, type: 'custom', positive: true, color: '#3b82f6', createdAt: '', hasEntries: false, entryCount: 0, archived: false, paused: false,
   });
   const habits = [habit(10, 'Meditate'), habit(11, 'Stretch'), habit(12, 'Journal')];
 

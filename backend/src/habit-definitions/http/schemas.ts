@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { requiredError } from '../../shared/middleware/validate.js';
+import { ISO_DATE_RE } from '../../shared/domain/value-objects/IsoDate.js';
 
 const MAX_NAME_LENGTH = 100;
 
@@ -35,4 +36,10 @@ export const updateHabitDefinitionSchema = z.object({
     .optional(),
   positive: z.boolean().optional(),
   color: z.string().optional(),
+});
+
+// Pause and resume are dated with the User's local day (BR-001).
+export const pauseHabitDefinitionSchema = z.object({
+  userId: z.number({ error: requiredError('userId is required') }).int(),
+  today: z.string().regex(ISO_DATE_RE, 'today must be YYYY-MM-DD'),
 });

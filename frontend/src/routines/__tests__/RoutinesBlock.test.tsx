@@ -21,7 +21,7 @@ const habit = (id: number, name: string): HabitDefinition => ({
   positive: true,
   color: '#3b82f6',
   createdAt: '',
-  hasEntries: false, entryCount: 0, archived: false,
+  hasEntries: false, entryCount: 0, archived: false, paused: false,
 });
 
 const habits = [habit(1, 'Meditate'), habit(2, 'Stretch'), habit(3, 'Journal')];

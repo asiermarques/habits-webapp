@@ -6,9 +6,11 @@ import type { ActiveReward, ActiveRewardRoutine, Reward, RewardHistoryItem, Tran
 import {
   computePot,
   isInAccrualWindow,
+  isPausedDay,
   lastWeekEarned,
   transferPrompts,
   withTransfers,
+  type PausePeriod,
   type PotEntry,
 } from '@habitsapp/shared/pot';
 import {
@@ -19,6 +21,7 @@ import { db } from '../../shared/db/index.js';
 import {
   entries,
   habitDefinitions,
+  habitPauses,
   routineHabits,
   routineMembershipHistory,
   routines,
@@ -115,8 +118,26 @@ type Derived = {
   lastWeekEarned: number;
   earningDates: string[];
   previousTariffs: { until: string; tariff: number }[];
+  pauses: PausePeriod[];
   prompts: TransferPromptStatus[];
 };
+
+// The pause history of the given habits, oldest first (requirement 006).
+function loadPauses(client: Client, habitIds: readonly number[]): Map<number, PausePeriod[]> {
+  const result = new Map<number, PausePeriod[]>();
+  if (habitIds.length === 0) return result;
+  for (const p of client
+    .select()
+    .from(habitPauses)
+    .where(inArray(habitPauses.habitDefinitionId, [...habitIds]))
+    .orderBy(asc(habitPauses.pausedOn), asc(habitPauses.id))
+    .all()) {
+    const list = result.get(p.habitDefinitionId) ?? [];
+    list.push({ pausedOn: p.pausedOn, resumedOn: p.resumedOn });
+    result.set(p.habitDefinitionId, list);
+  }
+  return result;
+}
 
 // Derives the Pot and the prompts of each Reward as of `todayFor(reward)`.
 // Reads the superseded Tariffs and the Entries of the Rewards' habits in one
@@ -163,6 +184,12 @@ function deriveRewards(
     transfersByReward.set(t.rewardId, list);
   }
 
+  // Only a habit Reward has Paused Days: a Paused Habit has left its Routines.
+  const pausesByHabit = loadPauses(
+    client,
+    rows.flatMap((r) => (r.habitDefinitionId === null ? [] : [r.habitDefinitionId])),
+  );
+
   const byHabit = new Map<number, PotEntry[]>();
   if (habitIds.length > 0) {
     const entryRows = client
@@ -192,7 +219,8 @@ function deriveRewards(
     const previousTariffs = previousByReward.get(r.id) ?? [];
     const routine = routineOf.get(r.id);
     const today = todayFor(r);
-    const config = { ...r, previousTariffs };
+    const pauses = r.routineId === null ? (pausesByHabit.get(r.habitDefinitionId ?? -1) ?? []) : [];
+    const config = { ...r, previousTariffs, pauses };
     const marked = transfersByReward.get(r.id) ?? [];
     const transferred = marked.reduce((sum, t) => sum + t.amount, 0);
 
@@ -231,8 +259,10 @@ function deriveRewards(
       };
     } else {
       potEntries = byHabit.get(r.habitDefinitionId ?? -1) ?? [];
+      // Entries on Paused Days are left out: they can never earn, so the client
+      // overlay starts from the same Complete Days as the server.
       earningDates = potEntries
-        .filter((e) => e.date >= r.startDate && isInAccrualWindow(e))
+        .filter((e) => e.date >= r.startDate && isInAccrualWindow(e) && !isPausedDay(config, e.date))
         .map((e) => e.date);
     }
 
@@ -244,6 +274,7 @@ function deriveRewards(
       lastWeekEarned: lastWeekEarned(config, potEntries, today),
       earningDates,
       previousTariffs,
+      pauses,
       prompts: withTransfers(transferPrompts(config, potEntries, today, marked), marked),
     });
   }

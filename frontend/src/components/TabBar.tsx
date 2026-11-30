@@ -2,7 +2,7 @@ import type { ComponentType, SVGProps } from 'react';
 import { NavLink } from 'react-router';
 import { BarChart3, BookOpen, Gift, Plus, Sun } from 'lucide-react';
 import { useUserContext } from '@/users/UserContext';
-import { useHabitDefinitionsQuery } from '@/habits/queries';
+import { useUnpausedHabitDefinitionsQuery } from '@/habits/queries';
 import { useLogEntryDialog } from '@/entries/LogEntryDialog';
 import { useMoneyToMove } from '@/rewards/hooks';
 import { cn } from '@/lib/utils';
@@ -15,7 +15,7 @@ import { t } from '@/lib/i18n';
 export function TabBar() {
   const { activeUser } = useUserContext();
   const userId = activeUser?.id ?? 0;
-  const { data: habits = [] } = useHabitDefinitionsQuery(userId);
+  const { data: habits = [] } = useUnpausedHabitDefinitionsQuery(userId);
   const { openLog } = useLogEntryDialog();
   const canLog = !!activeUser && habits.length > 0;
   const toMove = useMoneyToMove(userId) > 0;

@@ -8,7 +8,7 @@ import { formatCurrency } from '@/lib/currency';
 import { t } from '@/lib/i18n';
 import { todayIso } from '@/entries/date';
 import { overlayPendingPot, type OverlaidPot } from './pendingOverlay';
-import { rewardTitle, useRewardWeek, weekMessage } from './RewardCard';
+import { PausedMarker, pausedMessage, rewardTitle, useRewardWeek, weekMessage } from './RewardCard';
 import { RewardInvite } from './RewardsBlock';
 import { WeekTrack } from './WeekTrack';
 import { useRewardsQuery } from './queries';
@@ -67,7 +67,7 @@ type SummaryItemProps = {
 };
 
 function SummaryItem({ reward, overlaid, habit, currency, today }: SummaryItemProps) {
-  const { week, onLogToday } = useRewardWeek(reward, overlaid, today);
+  const { week, onLogToday, paused } = useRewardWeek(reward, overlaid, today);
   const money = (amount: number) => formatCurrency(amount, currency);
   const title = rewardTitle(reward);
 
@@ -82,6 +82,7 @@ function SummaryItem({ reward, overlaid, habit, currency, today }: SummaryItemPr
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">
           {reward.routine ? reward.routine.name : habit?.name}
         </span>
+        {paused && <PausedMarker />}
       </div>
       <div className="-mt-1 flex items-baseline justify-between gap-3">
         <Link
@@ -104,7 +105,7 @@ function SummaryItem({ reward, overlaid, habit, currency, today }: SummaryItemPr
       <WeekTrack
         week={week}
         today={today}
-        message={weekMessage(reward, overlaid.pot, week, currency)}
+        message={paused ? pausedMessage(habit) : weekMessage(reward, overlaid.pot, week, currency)}
         onLogToday={onLogToday}
       />
       {overlaid.pending && <p className="text-xs text-ink-soft">{t('rewards.pendingHint')}</p>}

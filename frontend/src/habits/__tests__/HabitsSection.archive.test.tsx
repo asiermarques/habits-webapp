@@ -24,7 +24,7 @@ const habit = (overrides: Partial<HabitDefinition>): HabitDefinition => ({
   createdAt: '',
   hasEntries: false,
   entryCount: 0,
-  archived: false,
+  archived: false, paused: false,
   ...overrides,
 });
 
@@ -145,8 +145,8 @@ describe('HabitsSection Archived group', () => {
   it('lists Archived Habits apart from the active ones, collapsed until expanded', async () => {
     mockApi([
       habit({ id: 1, name: 'Running' }),
-      habit({ id: 2, name: 'Old reading', type: 'custom', color: '#16a34a', hasEntries: true, entryCount: 5, archived: true }),
-      habit({ id: 3, name: 'Old rowing', hasEntries: true, entryCount: 2, archived: true }),
+      habit({ id: 2, name: 'Old reading', type: 'custom', color: '#16a34a', hasEntries: true, entryCount: 5, archived: true, paused: false }),
+      habit({ id: 3, name: 'Old rowing', hasEntries: true, entryCount: 2, archived: true, paused: false }),
     ]);
     const user = userEvent.setup();
     renderSection();
@@ -166,7 +166,7 @@ describe('HabitsSection Archived group', () => {
   });
 
   it('offers only Delete completely on an Archived row, and confirms with the Entry count', async () => {
-    mockApi([habit({ id: 2, name: 'Old reading', type: 'custom', hasEntries: true, entryCount: 12, archived: true })]);
+    mockApi([habit({ id: 2, name: 'Old reading', type: 'custom', hasEntries: true, entryCount: 12, archived: true, paused: false })]);
     const user = userEvent.setup();
     renderSection();
 

@@ -20,6 +20,7 @@ export function importBackup(
   bundle: Importable,
   habitRepo: HabitDefinitionRepository,
   entryRepo: EntryRepository,
+  today: string,
 ): ImportResult {
   // Definitions match by name AND archived state, never across states: an
   // Archived "Running" and an active one are two different habits.
@@ -35,6 +36,7 @@ export function importBackup(
   const idByIndex: number[] = [];
   const frozen = new Set<number>();
   const toArchive: number[] = [];
+  const toPause: number[] = [];
   bundle.habitDefinitions.forEach((def, i) => {
     const archived = def.archived === true;
     const found = existing.get(stateKey(def.name, archived));
@@ -56,6 +58,9 @@ export function importBackup(
     habitsCreated++;
     // Archived only after its Entries are in: an Archived Habit takes no new ones.
     if (archived) toArchive.push(created.id);
+    // Paused the same way, after its Entries: a Paused Habit takes no new ones.
+    // The paused state never splits a match, so an existing habit is left as it is.
+    else if (def.paused === true) toPause.push(created.id);
   });
 
   let entriesCreated = 0;
@@ -79,6 +84,8 @@ export function importBackup(
   // A freshly created habit has no Reward and no Routine, so archiving it only
   // marks it.
   for (const id of toArchive) habitRepo.archive(id);
+  // The pause starts on the import day. A fresh habit is in no Routine.
+  for (const id of toPause) habitRepo.pause(id, userId, today);
 
   return { habitsCreated, habitsSkipped, entriesCreated, entriesSkipped };
 }

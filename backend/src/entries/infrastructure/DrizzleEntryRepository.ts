@@ -6,6 +6,7 @@ import {
   entryWritingData,
   entryCustomData,
   habitDefinitions,
+  habitPauses,
   users,
   appliedIdempotencyKeys,
 } from '../../shared/db/schema.js';
@@ -20,7 +21,12 @@ import type {
   WritingData,
 } from '@habitsapp/shared';
 import type { EntryRepository, ListFilters, InsertInput, UpdateInput } from '../domain/EntryRepository.js';
-import { EntryNotFoundError, DefinitionNotFoundError, ArchivedHabitEntryError } from '../domain/errors.js';
+import {
+  EntryNotFoundError,
+  DefinitionNotFoundError,
+  ArchivedHabitEntryError,
+  PausedHabitEntryError,
+} from '../domain/errors.js';
 import { enforceOwnership } from '../domain/Entry.js';
 import { validateEntryData } from '../domain/EntryData.js';
 import { UserNotFoundError } from '../../users/domain/errors.js';
@@ -206,6 +212,16 @@ function assertHabitNotArchived(tx: Tx, habitDefinitionId: number): void {
   if (definition?.archivedAt != null) throw new ArchivedHabitEntryError();
 }
 
+// A Paused Habit accepts no new Entry (BR-002); its existing ones stay editable.
+function assertHabitNotPaused(tx: Tx, definition: { id: number; name: string }): void {
+  const open = tx
+    .select({ id: habitPauses.id })
+    .from(habitPauses)
+    .where(and(eq(habitPauses.habitDefinitionId, definition.id), isNull(habitPauses.resumedOn)))
+    .get();
+  if (open) throw new PausedHabitEntryError(definition.name);
+}
+
 export class DrizzleEntryRepository implements EntryRepository, HabitEntriesPort {
   list(filters: ListFilters): EntriesPage {
     const { rows, nextCursor } = fetchEntryRows(filters);
@@ -250,6 +266,7 @@ export class DrizzleEntryRepository implements EntryRepository, HabitEntriesPort
 
       enforceOwnership(definition.userId!, input.userId);
       if (definition.archivedAt !== null) throw new ArchivedHabitEntryError();
+      assertHabitNotPaused(tx, definition);
       validateEntryData(definition.type, input.data);
 
       const inserted = tx

@@ -42,8 +42,8 @@ export function totalTransferred(prompts: readonly TransferPromptStatus[]): numb
 // (BR-007), following `metrics/pendingOverlay.ts`. It re-runs the very same
 // settlement the server does (`@habitsapp/shared/pot`) over the server's earning
 // dates plus the queued creates, minus the queued deletions — so the rules
-// (minimum, partial first week, Accrual Window, Tariff per week) live in one
-// place.
+// (minimum, partial first week, Paused Days, Accrual Window, Tariff per week)
+// live in one place.
 //
 // Queued edits of an Entry that already synced are flagged as pending but not
 // applied: the queue holds the new date, not the one it replaces, so their
@@ -126,6 +126,9 @@ export function overlayPendingPot(
     startDate: reward.startDate,
     tariff: reward.tariff,
     previousTariffs: reward.previousTariffs,
+    // The habit's pause history (requirement 006): Paused Days never earn and
+    // shrink their week's minimum, exactly as on the server.
+    pauses: reward.pauses,
   };
   const potEntries = dates.map((date) => ({ date, recordedOn: date }));
   // A Continuous Reward has no price: nothing is capped.

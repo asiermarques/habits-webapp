@@ -3,7 +3,7 @@ import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { entries, entryCustomData, entryWorkoutData, habitDefinitions } from '../../shared/db/schema.js';
 import type { HabitCount, SummaryMetrics } from '@habitsapp/shared';
-import { NOT_ARCHIVED_SQL, REP_COUNT_SQL } from './sql-fragments.js';
+import { DEFINITION_NOT_PAUSED_SQL, NOT_ARCHIVED_SQL, NOT_PAUSED_SQL, REP_COUNT_SQL } from './sql-fragments.js';
 import { addDaysIso, isoToday } from './date-utils.js';
 
 export const SUMMARY_DAYS = 30;
@@ -30,6 +30,7 @@ export function getSummaryMetrics({ userId, today }: RangeInput): SummaryMetrics
       and(
         eq(entries.userId, userId),
         NOT_ARCHIVED_SQL,
+        NOT_PAUSED_SQL,
         gte(entries.date, rangeStart),
         lte(entries.date, rangeEnd),
       ),
@@ -45,7 +46,13 @@ export function getSummaryMetrics({ userId, today }: RangeInput): SummaryMetrics
   const allDefs = db
     .select({ id: habitDefinitions.id })
     .from(habitDefinitions)
-    .where(and(eq(habitDefinitions.userId, userId), isNull(habitDefinitions.archivedAt)))
+    .where(
+      and(
+        eq(habitDefinitions.userId, userId),
+        isNull(habitDefinitions.archivedAt),
+        DEFINITION_NOT_PAUSED_SQL,
+      ),
+    )
     .orderBy(asc(habitDefinitions.id))
     .all();
 
@@ -77,6 +84,7 @@ export function getSummaryMetrics({ userId, today }: RangeInput): SummaryMetrics
         eq(entries.userId, userId),
         eq(habitDefinitions.positive, false),
         isNull(habitDefinitions.archivedAt),
+        DEFINITION_NOT_PAUSED_SQL,
         gte(entries.date, rangeStart),
         lte(entries.date, rangeEnd),
       ),

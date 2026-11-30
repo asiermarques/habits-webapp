@@ -41,6 +41,12 @@ export class ArchivedHabitRoutineError extends ConflictError {
   }
 }
 
+export class PausedHabitRoutineError extends ConflictError {
+  constructor() {
+    super('a paused habit cannot be added to a routine');
+  }
+}
+
 export class TooFewRoutineHabitsError extends ValidationError {
   constructor(minimum: number) {
     super(`a routine needs at least ${minimum} different habits`);

@@ -22,7 +22,7 @@ const habit = (overrides: Partial<HabitDefinition>): HabitDefinition => ({
   positive: true,
   color: '#3b82f6',
   createdAt: '',
-  hasEntries: false, entryCount: 0, archived: false,
+  hasEntries: false, entryCount: 0, archived: false, paused: false,
   ...overrides,
 });
 
@@ -39,6 +39,7 @@ const activeReward: ActiveReward = {
   pot: 0,
   earningDates: [],
   previousTariffs: [],
+    pauses: [],
   prompts: [],
   createdAt: '2026-11-26 10:00:00',
 };
@@ -55,6 +56,7 @@ const continuousReward: ActiveReward = {
   lastWeekEarned: 0,
   earningDates: [],
   previousTariffs: [],
+    pauses: [],
   prompts: [],
   createdAt: '2026-11-26 10:00:00',
 };

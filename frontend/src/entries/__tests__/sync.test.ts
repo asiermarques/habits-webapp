@@ -310,6 +310,18 @@ describe('drainPendingEntries', () => {
     expect(getPendingEntries()).toEqual([]);
   });
 
+  it('discards a queued create for a habit paused elsewhere as a Rejected change naming the habit', async () => {
+    addPendingEntryCreate({ userId: 1, habitDefinitionId: 2, type: 'workout', date: '2026-08-01', data: { duration: 30 } });
+    apiFetchMock.mockRejectedValueOnce(
+      new ApiError('Running is paused: resume it to log new entries', 409),
+    );
+
+    await drainPendingEntries(makeQueryClient());
+
+    expect(getPendingEntries()).toEqual([]);
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Running is paused'));
+  });
+
   it('routes a 401 mid-drain into a gate re-check instead of discarding or failing', async () => {
     addPendingEntryCreate({ userId: 1, habitDefinitionId: 2, type: 'workout', date: '2026-08-01', data: { duration: 30 } });
     addPendingEntryCreate({ userId: 1, habitDefinitionId: 2, type: 'workout', date: '2026-08-02', data: { duration: 45 } });

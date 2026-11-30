@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Trash2, Plus, Gift } from 'lucide-react';
+import { Pencil, Trash2, Plus, Gift, Pause, Play } from 'lucide-react';
 import {
   HABIT_TYPES,
   type HabitDefinition,
@@ -40,6 +40,8 @@ import {
   useCreateHabitDefinition,
   useDeleteHabitDefinition,
   useHabitDefinitionsQuery,
+  usePauseHabitDefinition,
+  useResumeHabitDefinition,
   useUpdateHabitDefinition,
 } from './queries';
 
@@ -65,6 +67,9 @@ export function HabitsSection() {
   const updateHabit = useUpdateHabitDefinition(userId);
   const deleteHabit = useDeleteHabitDefinition(userId);
   const archiveHabit = useArchiveHabitDefinition(userId);
+  const pauseHabit = usePauseHabitDefinition(userId);
+  const resumeHabit = useResumeHabitDefinition(userId);
+  const [pendingPause, setPendingPause] = useState<HabitDefinition | null>(null);
   const { data: rewards = [] } = useRewardsQuery(userId);
   const { data: settings } = useSettingsQuery();
   const [rewardTarget, setRewardTarget] = useState<HabitDefinition | null>(null);
@@ -132,6 +137,9 @@ export function HabitsSection() {
                     onEdit={() => setDialog({ kind: 'edit', habit })}
                     onDelete={() => setPendingDelete(habit)}
                     deletePending={deleteHabit.isPending}
+                    onPause={() => setPendingPause(habit)}
+                    onResume={() => resumeHabit.mutate(habit.id)}
+                    pausePending={pauseHabit.isPending || resumeHabit.isPending}
                   />
                 ))}
               </ul>
@@ -200,6 +208,28 @@ export function HabitsSection() {
       <CreateRewardDialog habit={rewardTarget} onClose={() => setRewardTarget(null)} />
       <EditRewardDialog reward={rewardBeingEdited} onClose={() => setRewardBeingEdited(null)} />
 
+      <AlertDialog open={!!pendingPause} onOpenChange={(o) => !o && setPendingPause(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('settings.habits.pauseTitle', { name: pendingPause?.name ?? '' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{t('settings.habits.pauseDescription')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('action.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingPause) pauseHabit.mutate(pendingPause.id);
+                setPendingPause(null);
+              }}
+            >
+              {t('settings.habits.pause')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog
         open={!!pendingDelete}
         onOpenChange={(o) => !o && setPendingDelete(null)}
@@ -260,6 +290,9 @@ type HabitRowProps = {
   onEdit: () => void;
   onDelete: () => void;
   deletePending: boolean;
+  onPause: () => void;
+  onResume: () => void;
+  pausePending: boolean;
 };
 
 function HabitRow({
@@ -271,6 +304,9 @@ function HabitRow({
   onEdit,
   onDelete,
   deletePending,
+  onPause,
+  onResume,
+  pausePending,
 }: HabitRowProps) {
   return (
     <li className="flex items-center justify-between gap-2 px-3 py-2">
@@ -306,10 +342,16 @@ function HabitRow({
             {t('settings.habits.negative')}
           </span>
         )}
+        {habit.paused && (
+          <span className="shrink-0 rounded-full bg-paper-deep px-2 py-0.5 text-xs font-medium text-ink-soft">
+            {t('settings.habits.paused')}
+          </span>
+        )}
       </span>
 
       <div className="flex shrink-0 items-center gap-1">
-        {habit.positive && !reward && (
+        {/* A Paused Habit keeps the Reward it has, but gets no new one. */}
+        {habit.positive && !habit.paused && !reward && (
           <Button
             size="icon"
             variant="ghost"
@@ -328,6 +370,27 @@ function HabitRow({
             aria-label={t('rewards.editFor.aria', { habit: habit.name })}
           >
             <Gift className="h-4 w-4" />
+          </Button>
+        )}
+        {habit.paused ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={onResume}
+            disabled={pausePending}
+            aria-label={t('settings.habits.resumeAria', { name: habit.name })}
+          >
+            <Play className="h-4 w-4" />
+          </Button>
+        ) : (
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={onPause}
+            disabled={pausePending}
+            aria-label={t('settings.habits.pauseAria', { name: habit.name })}
+          >
+            <Pause className="h-4 w-4" />
           </Button>
         )}
         <Button size="icon" variant="ghost" onClick={onEdit} aria-label={`${t('settings.habits.edit')} ${habit.name}`}>

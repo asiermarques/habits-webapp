@@ -394,3 +394,123 @@ describe('currentWeek', () => {
     expect(currentWeek(changed, [], THU_B).tariff).toBe(5);
   });
 });
+
+// Requirement 006: Paused Days. A pause `{ pausedOn, resumedOn }` covers the
+// days from `pausedOn` up to the day before `resumedOn` (null = still paused).
+describe('Paused Days in the settlement', () => {
+  const reward = (pauses: { pausedOn: string; resumedOn: string | null }[]) => ({
+    startDate: '2026-11-02',
+    tariff: 2,
+    pauses,
+  });
+  const entriesOn = (...days: string[]) => days.map((d) => onTime(`2026-11-${d}`));
+
+  it('shrinks the minimum in proportion to the counted days and still earns every Complete Day', () => {
+    // Paused Thursday 19 to Sunday 22, resumed Monday 23: Mon–Wed counted.
+    const weeks = settleWeeks(
+      reward([{ pausedOn: '2026-11-19', resumedOn: MON_B }]),
+      entriesOn('16', '17', '18'),
+      MON_B,
+    );
+    expect(weeks.at(-1)).toEqual({ weekStart: MON_A, completeDays: 3, minimum: 2, earned: 6 });
+  });
+
+  it('asks for nothing in a week paused from Monday to Sunday', () => {
+    const weeks = settleWeeks(reward([{ pausedOn: MON_A, resumedOn: MON_B }]), [], MON_B);
+    expect(weeks.at(-1)).toEqual({ weekStart: MON_A, completeDays: 0, minimum: 0, earned: 0 });
+    expect(
+      transferPrompts(reward([{ pausedOn: MON_A, resumedOn: MON_B }]), [], MON_B).filter(
+        (p) => p.weekStart === MON_A,
+      ),
+    ).toEqual([]);
+  });
+
+  it('never counts an Entry dated on a Paused Day as a Complete Day', () => {
+    // Paused Tuesday 17, resumed Friday 20; an Entry backfilled for Wednesday 18.
+    const weeks = settleWeeks(
+      reward([{ pausedOn: '2026-11-17', resumedOn: '2026-11-20' }]),
+      [...entriesOn('16', '20', '21'), { date: '2026-11-18', recordedOn: '2026-11-18' }],
+      MON_B,
+    );
+    // Counted days: Mon, Fri, Sat, Sun = 4 → minimum round(16/7) = 2.
+    expect(weeks.at(-1)).toEqual({ weekStart: MON_A, completeDays: 3, minimum: 2, earned: 6 });
+  });
+
+  it('leaves last week intact when the pause starts on Monday', () => {
+    const weeks = settleWeeks(
+      reward([{ pausedOn: MON_B, resumedOn: null }]),
+      entriesOn('16', '18', '20', '22'),
+      MON_B,
+    );
+    expect(weeks.at(-1)).toEqual({ weekStart: MON_A, completeDays: 4, minimum: 4, earned: 8 });
+  });
+
+  it('leaves no Paused Day when paused and resumed on the same day', () => {
+    const weeks = settleWeeks(
+      reward([{ pausedOn: '2026-11-18', resumedOn: '2026-11-18' }]),
+      entriesOn('16', '17', '18', '19'),
+      MON_B,
+    );
+    expect(weeks.at(-1)).toEqual({ weekStart: MON_A, completeDays: 4, minimum: 4, earned: 8 });
+  });
+
+  it('combines a pause with the partial first week', () => {
+    // Started Wednesday 18 (3 days counted before the pause rule), paused Saturday 21.
+    const weeks = settleWeeks(
+      { startDate: '2026-11-18', tariff: 2, pauses: [{ pausedOn: '2026-11-21', resumedOn: MON_B }] },
+      entriesOn('18', '19'),
+      MON_B,
+    );
+    // Counted days: Wed, Thu, Fri = 3 → minimum 2.
+    expect(weeks).toEqual([{ weekStart: MON_A, completeDays: 2, minimum: 2, earned: 4 }]);
+  });
+
+  it('applies several pauses, each to its own days', () => {
+    const pot = computePot(
+      reward([
+        { pausedOn: '2026-11-02', resumedOn: '2026-11-09' }, // whole week of Nov 2
+        { pausedOn: '2026-11-21', resumedOn: MON_B }, // Sat–Sun of week A
+      ]),
+      entriesOn('09', '10', '11', '12', '16', '17', '18'),
+      MON_B,
+    );
+    // Nov 2 week: 0. Nov 9 week: 4 days ≥ 4 → 8. Week A: 5 counted → min 3, 3 days → 6.
+    expect(pot).toBe(14);
+  });
+
+  it('keeps an open pause running up to today', () => {
+    const weeks = settleWeeks(reward([{ pausedOn: '2026-11-09', resumedOn: null }]), entriesOn('16', '17'), MON_B);
+    expect(weeks.map((w) => w.earned)).toEqual([0, 0, 0]);
+    expect(weeks.at(-1)?.minimum).toBe(0);
+  });
+});
+
+describe('currentWeek with Paused Days', () => {
+  it('marks Paused Days as paused, excludes them from the minimum and never counts them', () => {
+    // Today Saturday 21, paused since Thursday 19.
+    const week = currentWeek(
+      { startDate: '2026-11-02', tariff: 2, pauses: [{ pausedOn: '2026-11-19', resumedOn: null }] },
+      [onTime('2026-11-16'), onTime('2026-11-17'), onTime('2026-11-19')],
+      '2026-11-21',
+    );
+    expect(week.days.map((d) => d.state)).toEqual([
+      'complete',
+      'complete',
+      'closed',
+      'paused',
+      'paused',
+      'paused',
+      'paused',
+    ]);
+    expect(week).toMatchObject({ completeDays: 2, minimum: 2, openDays: 0, earning: 4 });
+  });
+
+  it('keeps days before the Reward started inactive, even when paused', () => {
+    const week = currentWeek(
+      { startDate: '2026-11-18', tariff: 2, pauses: [{ pausedOn: MON_A, resumedOn: null }] },
+      [],
+      '2026-11-18',
+    );
+    expect(week.days.slice(0, 3).map((d) => d.state)).toEqual(['inactive', 'inactive', 'paused']);
+  });
+});

@@ -15,7 +15,7 @@ const apiFetchMock = vi.mocked(apiFetch);
 
 const habit = (id: number, name: string, positive = true): HabitDefinition => ({
   id, userId: 1, name, type: 'custom', positive, color: '#3b82f6', createdAt: 'now',
-  hasEntries: false, entryCount: 0, archived: false,
+  hasEntries: false, entryCount: 0, archived: false, paused: false,
 });
 
 const routine = (id: number, name: string, habitDefinitionIds: number[]): Routine => ({

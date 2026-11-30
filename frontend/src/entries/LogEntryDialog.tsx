@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useUserContext } from '@/users/UserContext';
-import { useHabitDefinitionsQuery } from '@/habits/queries';
+import { useHabitDefinitionsQuery, useUnpausedHabitDefinitionsQuery } from '@/habits/queries';
 import { useSettingsQuery } from '@/settings/queries';
 import { t } from '@/lib/i18n';
 import { EntryForm } from './EntryForm';
@@ -43,6 +43,8 @@ export function LogEntryDialogProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DialogState>({ kind: 'closed' });
   const { activeUser } = useUserContext();
   const { data: habits = [] } = useHabitDefinitionsQuery(activeUser?.id ?? 0);
+  // A Paused Habit accepts no new Entry, but its existing ones stay editable.
+  const { data: loggable = [] } = useUnpausedHabitDefinitionsQuery(activeUser?.id ?? 0);
   const { data: settings } = useSettingsQuery();
   const currency = settings?.currency ?? 'EUR';
   const createEntry = useCreateEntry();
@@ -85,8 +87,8 @@ export function LogEntryDialogProvider({ children }: { children: ReactNode }) {
             <EntryForm
               habits={
                 state.onlyHabitIds
-                  ? habits.filter((h) => state.onlyHabitIds!.includes(h.id))
-                  : habits
+                  ? loggable.filter((h) => state.onlyHabitIds!.includes(h.id))
+                  : loggable
               }
               defaultHabitId={state.habitDefinitionId}
               currency={currency}

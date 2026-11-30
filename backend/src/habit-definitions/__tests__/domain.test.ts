@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { resolvePositive, applyPatch } from '../domain/HabitDefinition.js';
-import { TypeLockedError } from '../domain/errors.js';
+import { resolvePositive, applyPatch, assertPausable, assertResumable } from '../domain/HabitDefinition.js';
+import {
+  TypeLockedError,
+  ArchivedHabitError,
+  AlreadyPausedError,
+  NotPausedError,
+} from '../domain/errors.js';
 import { pickColor, POSITIVE_COLORS, NEGATIVE_COLOR, CURATED_COLORS, validateColor } from '../domain/Color.js';
 import { ValidationError } from '../../shared/domain/errors/DomainError.js';
 import type { HabitDefinition } from '../domain/HabitDefinition.js';
@@ -15,6 +20,7 @@ const makeHabit = (overrides: Partial<HabitDefinition> = {}): HabitDefinition =>
   createdAt: '2024-01-01T00:00:00.000Z',
   hasEntries: false,
   archived: false,
+  paused: false,
   entryCount: 0,
   ...overrides,
 });
@@ -141,5 +147,29 @@ describe('applyPatch with color', () => {
     const habit = makeHabit({ color: CURATED_COLORS[0] });
     const updates = applyPatch(habit, { name: 'New name' }, false);
     expect(updates.color).toBeUndefined();
+  });
+});
+
+describe('assertPausable', () => {
+  it('accepts an unpaused, non-archived habit', () => {
+    expect(() => assertPausable(makeHabit())).not.toThrow();
+  });
+
+  it('rejects an Archived Habit', () => {
+    expect(() => assertPausable(makeHabit({ archived: true }))).toThrow(ArchivedHabitError);
+  });
+
+  it('rejects a habit that is already paused', () => {
+    expect(() => assertPausable(makeHabit({ paused: true }))).toThrow(AlreadyPausedError);
+  });
+});
+
+describe('assertResumable', () => {
+  it('accepts a Paused Habit', () => {
+    expect(() => assertResumable(makeHabit({ paused: true }))).not.toThrow();
+  });
+
+  it('rejects a habit that is not paused', () => {
+    expect(() => assertResumable(makeHabit())).toThrow(NotPausedError);
   });
 });

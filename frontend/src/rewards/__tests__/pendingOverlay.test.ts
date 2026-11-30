@@ -20,6 +20,7 @@ function reward(overrides: Partial<ActivePricedReward> = {}): ActiveReward {
     pot: 0,
     earningDates: [],
     previousTariffs: [],
+    pauses: [],
     prompts: [],
     createdAt: '',
     ...overrides,
@@ -277,6 +278,7 @@ describe('overlayPendingPot for a Continuous Reward', () => {
     lastWeekEarned: 0,
     earningDates: [],
     previousTariffs: [],
+    pauses: [],
     prompts: [],
     createdAt: '',
     ...overrides,
@@ -424,5 +426,38 @@ describe('overlayPendingPot for a Routine Reward', () => {
     );
 
     expect(result.habitEarningDates?.[11]).toContain('2026-11-19');
+  });
+});
+
+describe('overlayPendingPot with Paused Days', () => {
+  it('applies the pause history: a queued deletion is judged on the shrunken minimum', () => {
+    // Paused Thursday 19 to Sunday 22. Server: Mon–Wed complete, 3 × 3 = 9.
+    const r = reward({
+      pot: 9,
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'],
+      pauses: [{ pausedOn: '2026-11-19', resumedOn: TODAY }],
+    });
+
+    const overlaid = overlayPendingPot(r, [], [pendingDelete({ date: '2026-11-18' })], TODAY);
+
+    // Two Complete Days still reach the minimum of round(4/7 × 3) = 2.
+    expect(overlaid.pot).toBe(6);
+  });
+
+  it('never counts a queued create dated on a Paused Day', () => {
+    const r = reward({
+      pot: 9,
+      earningDates: ['2026-11-16', '2026-11-17', '2026-11-18'],
+      pauses: [{ pausedOn: '2026-11-19', resumedOn: TODAY }],
+    });
+
+    const overlaid = overlayPendingPot(
+      r,
+      [pendingCreate({ date: '2026-11-20', recordedOn: '2026-11-20' })],
+      [],
+      TODAY,
+    );
+
+    expect(overlaid.pot).toBe(9);
   });
 });

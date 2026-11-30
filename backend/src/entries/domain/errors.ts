@@ -24,6 +24,12 @@ export class ArchivedHabitEntryError extends ConflictError {
   }
 }
 
+export class PausedHabitEntryError extends ConflictError {
+  constructor(name: string) {
+    super(`${name} is paused: resume it to log new entries`);
+  }
+}
+
 export class InvalidEntryDataError extends ValidationError {
   constructor(reason: string) {
     super(reason);

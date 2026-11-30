@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ResponsiveBar } from '@nivo/bar';
 import type { ByHabitMetrics, HabitDefinition } from '@habitsapp/shared';
 import { useUserContext } from '@/users/UserContext';
-import { useHabitDefinitionsQuery } from '@/habits/queries';
+import { useUnpausedHabitDefinitionsQuery } from '@/habits/queries';
 import { useByHabitMetrics } from './queries';
 import { t } from '@/lib/i18n';
 
@@ -20,7 +20,7 @@ const CHART_THEME = {
 
 export function ByTypeChartSection() {
   const { activeUser } = useUserContext();
-  const { data: habits = [] } = useHabitDefinitionsQuery(activeUser?.id ?? 0);
+  const { data: habits = [] } = useUnpausedHabitDefinitionsQuery(activeUser?.id ?? 0);
   const { data, isLoading } = useByHabitMetrics(activeUser?.id ?? 0);
 
   const habitsById = useMemo(

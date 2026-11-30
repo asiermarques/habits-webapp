@@ -1,4 +1,4 @@
-import { NotFoundError, ConflictError } from '../../shared/domain/errors/DomainError.js';
+import { NotFoundError, ConflictError, ForbiddenError } from '../../shared/domain/errors/DomainError.js';
 export { UserNotFoundError } from '../../users/domain/errors.js';
 
 export class HabitDefinitionNotFoundError extends NotFoundError {
@@ -28,5 +28,23 @@ export class NothingToArchiveError extends ConflictError {
 export class AlreadyArchivedError extends ConflictError {
   constructor() {
     super('habit is already archived');
+  }
+}
+
+export class HabitDefinitionForbiddenError extends ForbiddenError {
+  constructor() {
+    super('habit definition belongs to another user');
+  }
+}
+
+export class AlreadyPausedError extends ConflictError {
+  constructor() {
+    super('habit is already paused');
+  }
+}
+
+export class NotPausedError extends ConflictError {
+  constructor() {
+    super('habit is not paused');
   }
 }

@@ -2,7 +2,14 @@ import type { HabitDefinition } from '@habitsapp/shared';
 export type { HabitDefinition };
 
 import type { HabitType } from './HabitType.js';
-import { AlreadyArchivedError, ArchivedHabitError, NothingToArchiveError, TypeLockedError } from './errors.js';
+import {
+  AlreadyArchivedError,
+  AlreadyPausedError,
+  ArchivedHabitError,
+  NothingToArchiveError,
+  NotPausedError,
+  TypeLockedError,
+} from './errors.js';
 
 export function resolvePositive(type: HabitType, positive?: boolean): boolean {
   if (type === 'workout' || type === 'writing') return true;
@@ -44,4 +51,15 @@ export function applyPatch(
 export function assertArchivable(existing: HabitDefinition): void {
   if (existing.archived) throw new AlreadyArchivedError();
   if (!existing.hasEntries) throw new NothingToArchiveError();
+}
+
+// Pausing is a reversible break: any habit that is not archived can be paused
+// (archiving is one-way and allows no change), but not twice in a row.
+export function assertPausable(existing: HabitDefinition): void {
+  if (existing.archived) throw new ArchivedHabitError();
+  if (existing.paused) throw new AlreadyPausedError();
+}
+
+export function assertResumable(existing: HabitDefinition): void {
+  if (!existing.paused) throw new NotPausedError();
 }

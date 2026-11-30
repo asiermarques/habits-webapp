@@ -35,6 +35,7 @@ export function createBackupRouter(
       { habitDefinitions: body.habitDefinitions, entries: body.entries },
       habitRepo,
       entryRepo,
+      todayIso(),
     );
     res.json(result);
   });

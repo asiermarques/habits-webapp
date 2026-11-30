@@ -1,10 +1,21 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
-import { entries, habitDefinitions, users, type DbHabitDefinition } from '../../shared/db/schema.js';
+import { entries, habitDefinitions, habitPauses, users, type DbHabitDefinition } from '../../shared/db/schema.js';
 import type { HabitDefinition } from '../domain/HabitDefinition.js';
-import { resolvePositive, applyPatch, assertArchivable, type HabitPatch } from '../domain/HabitDefinition.js';
+import {
+  resolvePositive,
+  applyPatch,
+  assertArchivable,
+  assertPausable,
+  assertResumable,
+  type HabitPatch,
+} from '../domain/HabitDefinition.js';
 import { pickColor, validateColor } from '../domain/Color.js';
-import { HabitDefinitionNotFoundError, UserNotFoundError } from '../domain/errors.js';
+import {
+  HabitDefinitionForbiddenError,
+  HabitDefinitionNotFoundError,
+  UserNotFoundError,
+} from '../domain/errors.js';
 import type { HabitDefinitionRepository, InsertInput } from '../domain/HabitDefinitionRepository.js';
 import type { EntryRepository } from '../../entries/domain/EntryRepository.js';
 import { bumpDataVersion, userScope } from '../../shared/db/dataVersion.js';
@@ -25,7 +36,7 @@ const SEED_DEFINITIONS: InsertInput[] = [
   { userId: 0, name: 'Social interactions', type: 'custom', positive: true },
 ];
 
-function toHabitDefinition(row: DbHabitDefinition, entryCount = 0): HabitDefinition {
+function toHabitDefinition(row: DbHabitDefinition, entryCount = 0, paused = false): HabitDefinition {
   return {
     id: row.id,
     userId: row.userId!,
@@ -36,6 +47,9 @@ function toHabitDefinition(row: DbHabitDefinition, entryCount = 0): HabitDefinit
     createdAt: row.createdAt,
     hasEntries: entryCount > 0,
     archived: row.archivedAt !== null,
+    // Archiving is final: an Archived Habit is never reported as paused, even
+    // when it was archived during a pause (the pause history is left as it was).
+    paused: paused && row.archivedAt === null,
     entryCount,
   };
 }
@@ -47,6 +61,26 @@ function entryCounts(): Map<number, number> {
     .groupBy(entries.habitDefinitionId)
     .all();
   return new Map(rows.map((r) => [r.id, r.count]));
+}
+
+// Ids of the habits with an open pause (paused now).
+function pausedIds(client: typeof db | Tx): Set<number> {
+  const rows = client
+    .select({ id: habitPauses.habitDefinitionId })
+    .from(habitPauses)
+    .where(isNull(habitPauses.resumedOn))
+    .all();
+  return new Set(rows.map((r) => r.id));
+}
+
+function isPaused(client: typeof db | Tx, id: number): boolean {
+  return (
+    client
+      .select({ id: habitPauses.id })
+      .from(habitPauses)
+      .where(and(eq(habitPauses.habitDefinitionId, id), isNull(habitPauses.resumedOn)))
+      .get() !== undefined
+  );
 }
 
 export class DrizzleHabitDefinitionRepository implements HabitDefinitionRepository {
@@ -65,13 +99,14 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
       .orderBy(asc(habitDefinitions.id))
       .all();
     const counts = entryCounts();
-    return rows.map((row) => toHabitDefinition(row, counts.get(row.id) ?? 0));
+    const paused = pausedIds(db);
+    return rows.map((row) => toHabitDefinition(row, counts.get(row.id) ?? 0, paused.has(row.id)));
   }
 
   findById(id: number): HabitDefinition | undefined {
     const row = db.select().from(habitDefinitions).where(eq(habitDefinitions.id, id)).get();
     if (!row) return undefined;
-    return toHabitDefinition(row, this.entryRepo?.countEntriesForDefinition(id) ?? 0);
+    return toHabitDefinition(row, this.entryRepo?.countEntriesForDefinition(id) ?? 0, isPaused(db, id));
   }
 
   insert(input: InsertInput): HabitDefinition {
@@ -104,7 +139,7 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
 
       const entryCount = this.entryRepo?.countEntriesForDefinition(id) ?? 0;
       const hasEntries = entryCount > 0;
-      const existing = toHabitDefinition(row, entryCount);
+      const existing = toHabitDefinition(row, entryCount, isPaused(tx, id));
 
       if (patch.color !== undefined) {
         const newType = patch.type ?? existing.type;
@@ -146,7 +181,7 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
       // no per-user scope, so there is nothing for another device to converge on.
       if (updated.userId !== null) bumpDataVersion(tx, userScope(updated.userId));
 
-      return toHabitDefinition(updated, entryCount);
+      return toHabitDefinition(updated, entryCount, existing.paused);
     });
   }
 
@@ -180,6 +215,44 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
       if (row.userId !== null) bumpDataVersion(tx, userScope(row.userId));
 
       return toHabitDefinition(archived, entryCount);
+    });
+  }
+
+  pause(id: number, userId: number, today: string): HabitDefinition {
+    return db.transaction((tx) => {
+      const existing = this.findOwnedInTx(tx, id, userId);
+      assertPausable(existing);
+
+      // Same order as archive(): the habit leaves its Routines (a Routine left
+      // with fewer than two habits is deleted and its Reward abandoned) before
+      // the pause is recorded, all in this one transaction (BR-005). The habit's
+      // own Reward stays active: Paused Days are skipped by the settlement.
+      this.routines?.removeHabitFromRoutines(tx, { id, userId });
+
+      tx.insert(habitPauses).values({ habitDefinitionId: id, pausedOn: today }).run();
+      bumpDataVersion(tx, userScope(userId));
+
+      return { ...existing, paused: true };
+    });
+  }
+
+  resume(id: number, userId: number, today: string): HabitDefinition {
+    return db.transaction((tx) => {
+      const existing = this.findOwnedInTx(tx, id, userId);
+      assertResumable(existing);
+
+      const open = tx
+        .select()
+        .from(habitPauses)
+        .where(and(eq(habitPauses.habitDefinitionId, id), isNull(habitPauses.resumedOn)))
+        .get()!;
+      // A resume dated before its pause (a clock behind) leaves no Paused Day
+      // rather than an inverted range.
+      const resumedOn = today < open.pausedOn ? open.pausedOn : today;
+      tx.update(habitPauses).set({ resumedOn }).where(eq(habitPauses.id, open.id)).run();
+      bumpDataVersion(tx, userScope(userId));
+
+      return { ...existing, paused: false };
     });
   }
 
@@ -224,6 +297,14 @@ export class DrizzleHabitDefinitionRepository implements HabitDefinitionReposito
     for (const def of SEED_DEFINITIONS) {
       this.insert({ ...def, userId });
     }
+  }
+
+  private findOwnedInTx(tx: Tx, id: number, userId: number): HabitDefinition {
+    const row = tx.select().from(habitDefinitions).where(eq(habitDefinitions.id, id)).get();
+    if (!row) throw new HabitDefinitionNotFoundError(id);
+    if (row.userId !== userId) throw new HabitDefinitionForbiddenError();
+    const entryCount = this.entryRepo?.countEntriesForDefinition(id) ?? 0;
+    return toHabitDefinition(row, entryCount, isPaused(tx, id));
   }
 
   private countPositiveByUserInTx(userId: number, tx: Tx): number {

@@ -21,6 +21,8 @@ const CELL: Record<WeekDayState, string> = {
   open: 'border border-hairline bg-card',
   closed: 'bg-paper-deep',
   inactive: 'border border-dashed border-hairline opacity-50',
+  // Neither earned nor missed: a recessed well, quieter than a missed day.
+  paused: 'border border-dashed border-ink-faint/40 bg-paper-deep/50',
 };
 
 const DAY_LABEL: Record<WeekDayState, TranslationKey> = {
@@ -28,6 +30,7 @@ const DAY_LABEL: Record<WeekDayState, TranslationKey> = {
   open: 'rewards.week.day.open',
   closed: 'rewards.week.day.closed',
   inactive: 'rewards.week.day.inactive',
+  paused: 'rewards.week.day.paused',
 };
 
 // The current, unsettled week of a Reward, Monday to Sunday: which days already

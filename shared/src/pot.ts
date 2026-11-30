@@ -18,10 +18,19 @@ export type PotEntry = { date: string; recordedOn: string };
 // (so a Tariff change only reaches weeks that have not settled yet — settled
 // weeks keep the Tariff they settled with, which keeps the Pot a pure
 // derivation).
+// A pause of the Reward's habit (requirement 006), in the User's local days.
+// Its Paused Days run from `pausedOn` up to the day before `resumedOn`; a pause
+// still open (`resumedOn` null) runs on with no end. Pausing and resuming on the
+// same day leaves no Paused Day.
+export type PausePeriod = { pausedOn: string; resumedOn: string | null };
+
+// `pauses` is the habit's pause history: a Paused Day is never a Complete Day
+// and does not count against its week (BR-003).
 export type PotReward = {
   startDate: string;
   tariff: number;
   previousTariffs?: readonly { until: string; tariff: number }[];
+  pauses?: readonly PausePeriod[];
 };
 
 export type SettledWeek = {
@@ -55,13 +64,48 @@ export function weekStartOf(iso: string): string {
   return addDays(iso, -((dow + 6) % 7));
 }
 
+// The minimum Complete Days for a week with `countedDays` days that can count:
+// a full week asks for 4, a shorter one for proportionally fewer, never below 1
+// — and a week with nothing to count asks for nothing.
+function minimumFor(countedDays: number): number {
+  if (countedDays === 0) return 0;
+  if (countedDays === 7) return FULL_WEEK_MINIMUM;
+  return Math.max(1, Math.round((FULL_WEEK_MINIMUM / 7) * countedDays));
+}
+
 // Minimum Complete Days for the first week of a Reward started on `startDate`.
 // A Monday start is a full week; otherwise the minimum shrinks in proportion to
 // the days left (the start day included), never below 1.
 export function firstWeekMinimum(startDate: string): number {
   const remainingDays = (toMs(addDays(weekStartOf(startDate), 6)) - toMs(startDate)) / DAY_MS + 1;
-  if (remainingDays === 7) return FULL_WEEK_MINIMUM;
-  return Math.max(1, Math.round((FULL_WEEK_MINIMUM / 7) * remainingDays));
+  return minimumFor(remainingDays);
+}
+
+export function isPausedDay(reward: Pick<PotReward, 'pauses'>, date: string): boolean {
+  return (reward.pauses ?? []).some(
+    (p) => p.pausedOn <= date && (p.resumedOn === null || date < p.resumedOn),
+  );
+}
+
+// A day that can count toward the week: on or after the start date, not paused.
+function isCountedDay(reward: PotReward, date: string): boolean {
+  return date >= reward.startDate && !isPausedDay(reward, date);
+}
+
+// The minimum of the week starting `weekStart`: the partial-first-week rule,
+// generalised to every day that cannot count (before the start, or paused).
+function weekMinimum(reward: PotReward, weekStart: string): number {
+  let counted = 0;
+  for (let i = 0; i < 7; i++) if (isCountedDay(reward, addDays(weekStart, i))) counted++;
+  return minimumFor(counted);
+}
+
+function completeDatesOf(reward: PotReward, entries: readonly PotEntry[]): Set<string> {
+  const completeDates = new Set<string>();
+  for (const e of entries) {
+    if (isCountedDay(reward, e.date) && isInAccrualWindow(e)) completeDates.add(e.date);
+  }
+  return completeDates;
 }
 
 function tariffForWeek(reward: PotReward, weekStart: string): number {
@@ -85,12 +129,7 @@ export function settleWeeks(
   entries: readonly PotEntry[],
   today: string,
 ): SettledWeek[] {
-  const completeDates = new Set<string>();
-  for (const e of entries) {
-    if (e.date < reward.startDate) continue;
-    if (!isInAccrualWindow(e)) continue;
-    completeDates.add(e.date);
-  }
+  const completeDates = completeDatesOf(reward, entries);
 
   const weeks: SettledWeek[] = [];
   const firstMonday = weekStartOf(reward.startDate);
@@ -99,8 +138,9 @@ export function settleWeeks(
     for (let i = 0; i < 7; i++) {
       if (completeDates.has(addDays(weekStart, i))) completeDays++;
     }
-    const minimum = weekStart === firstMonday ? firstWeekMinimum(reward.startDate) : FULL_WEEK_MINIMUM;
-    const earned = completeDays >= minimum ? tariffForWeek(reward, weekStart) * completeDays : 0;
+    const minimum = weekMinimum(reward, weekStart);
+    const earned =
+      completeDays > 0 && completeDays >= minimum ? tariffForWeek(reward, weekStart) * completeDays : 0;
     weeks.push({ weekStart, completeDays, minimum, earned });
   }
   return weeks;
@@ -193,7 +233,8 @@ export function flooredPot(
 // - `open`: it can still become complete (yesterday, today or a day still ahead)
 // - `closed`: it is past the Accrual Window without an Entry
 // - `inactive`: it is before the Reward's start date and can never count
-export type WeekDayState = 'complete' | 'open' | 'closed' | 'inactive';
+// - `paused`: the habit is paused that day, so it neither counts nor is missed
+export type WeekDayState = 'complete' | 'open' | 'closed' | 'inactive' | 'paused';
 
 export type CurrentWeek = {
   weekStart: string; // the Monday
@@ -216,16 +257,14 @@ export function currentWeek(
 ): CurrentWeek {
   const weekStart = weekStartOf(today);
   const yesterday = addDays(today, -1);
-  const completeDates = new Set<string>();
-  for (const e of entries) {
-    if (e.date >= reward.startDate && isInAccrualWindow(e)) completeDates.add(e.date);
-  }
+  const completeDates = completeDatesOf(reward, entries);
 
   const days: CurrentWeek['days'] = [];
   for (let i = 0; i < 7; i++) {
     const date = addDays(weekStart, i);
     let state: WeekDayState;
     if (date < reward.startDate) state = 'inactive';
+    else if (isPausedDay(reward, date)) state = 'paused';
     else if (completeDates.has(date)) state = 'complete';
     else if (date >= yesterday) state = 'open';
     else state = 'closed';
@@ -233,8 +272,7 @@ export function currentWeek(
   }
 
   const completeDays = days.filter((d) => d.state === 'complete').length;
-  const minimum =
-    weekStart === weekStartOf(reward.startDate) ? firstWeekMinimum(reward.startDate) : FULL_WEEK_MINIMUM;
+  const minimum = weekMinimum(reward, weekStart);
   const tariff = tariffForWeek(reward, weekStart);
   return {
     weekStart,
@@ -242,7 +280,7 @@ export function currentWeek(
     completeDays,
     minimum,
     openDays: days.filter((d) => d.state === 'open').length,
-    earning: completeDays >= minimum ? tariff * completeDays : 0,
+    earning: completeDays > 0 && completeDays >= minimum ? tariff * completeDays : 0,
     tariff,
   };
 }

@@ -240,3 +240,77 @@ describe('Archived Habits in a backup', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('backup and Paused Habits', () => {
+  const pause = (id: number, userId: number) =>
+    request(app).post(`/api/habit-definitions/${id}/pause`).send({ userId, today: '2026-11-19' });
+  const listOf = async (userId: number) =>
+    (await request(app).get('/api/habit-definitions').query({ userId })).body as HabitDefinition[];
+
+  it('exports a Paused Habit marked as paused, and an unpaused one without the field', async () => {
+    const user = await createUser('Source');
+    const running = await createHabit(user.id, { name: 'Running', type: 'workout' });
+    await createHabit(user.id, { name: 'Reading', type: 'custom' });
+    await pause(running.id, user.id);
+
+    const bundle = await getBackup(user.id);
+
+    expect(bundle.habitDefinitions).toEqual([
+      expect.objectContaining({ name: 'Running', paused: true }),
+      expect.not.objectContaining({ paused: expect.anything() }),
+    ]);
+  });
+
+  it('round-trips into an empty User: the habit is restored as paused, with its Entries', async () => {
+    const src = await createUser('Source');
+    const running = await createHabit(src.id, { name: 'Running', type: 'workout' });
+    await logEntry(running.id, src.id, '2026-11-17', { duration: 30 });
+    await pause(running.id, src.id);
+    const bundle = await getBackup(src.id);
+
+    const dest = await createUser('Dest');
+    const res = await importBundle(dest.id, bundle);
+
+    expect(res.body).toMatchObject({ habitsCreated: 1, entriesCreated: 1 });
+    expect(await listOf(dest.id)).toMatchObject([{ name: 'Running', paused: true, entryCount: 1 }]);
+  });
+
+  it('never splits a match: an unpaused habit of the same name stays one, and unpaused', async () => {
+    const dest = await createUser('Dest');
+    await createHabit(dest.id, { name: 'Running', type: 'workout' });
+
+    const res = await importBundle(dest.id, {
+      habitDefinitions: [
+        { key: 'h1', name: 'Running', type: 'workout', positive: true, color: '#3b82f6', paused: true },
+      ],
+    });
+
+    expect(res.body).toMatchObject({ habitsCreated: 0, habitsSkipped: 1 });
+    expect(await listOf(dest.id)).toMatchObject([{ name: 'Running', paused: false }]);
+  });
+
+  it('restores habits from a bundle without the field as unpaused', async () => {
+    const dest = await createUser('Dest');
+
+    await importBundle(dest.id, {
+      habitDefinitions: [{ name: 'Running', type: 'workout', positive: true, color: '#3b82f6' }],
+    });
+
+    expect(await listOf(dest.id)).toMatchObject([{ name: 'Running', paused: false }]);
+  });
+
+  it('exports an Archived Habit archived during a pause as archived only', async () => {
+    const user = await createUser('Source');
+    const running = await createHabit(user.id, { name: 'Running', type: 'workout' });
+    await logEntry(running.id, user.id, '2026-11-17', { duration: 30 });
+    await pause(running.id, user.id);
+    await request(app).post(`/api/habit-definitions/${running.id}/archive`);
+
+    const bundle = await getBackup(user.id);
+
+    expect(bundle.habitDefinitions).toEqual([
+      expect.not.objectContaining({ paused: expect.anything() }),
+    ]);
+    expect(bundle.habitDefinitions[0]).toMatchObject({ archived: true });
+  });
+});

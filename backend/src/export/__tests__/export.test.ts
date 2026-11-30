@@ -217,3 +217,27 @@ describe('Export CSV with Archived Habits', () => {
     expect(res.text).toContain('2026-11-10');
   });
 });
+
+describe('Export CSV with Paused Habits', () => {
+  it('includes Entries of a Paused Habit in the chosen range, with no extra column', async () => {
+    const user = (await request(app).post('/api/users').send({ name: 'Pauser' })).body as { id: number };
+    const habit = (
+      await request(app).post('/api/habit-definitions').send({ userId: user.id, name: 'Running', type: 'custom' })
+    ).body as { id: number };
+    await request(app)
+      .post('/api/entries')
+      .send({ userId: user.id, habitDefinitionId: habit.id, date: '2026-11-10', data: { number: 3 } });
+    await request(app)
+      .post(`/api/habit-definitions/${habit.id}/pause`)
+      .send({ userId: user.id, today: '2026-11-12' });
+
+    const res = await request(app)
+      .get('/api/export/csv')
+      .query({ userId: user.id, from: '2026-11-01', to: '2026-11-30' });
+
+    expect(res.status).toBe(200);
+    const [header, row] = res.text.trim().split(/\r?\n/);
+    expect(header).toBe('date,habit_name,type,positive,duration,distance,weight,amount,notes,words,time,number');
+    expect(row).toContain('2026-11-10,Running');
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActivePricedReward, ActiveReward, HabitDefinition } from '@habitsapp/shared';
 import { RewardsSummary } from '../RewardsSummary';
@@ -16,7 +16,7 @@ const apiFetchMock = vi.mocked(apiFetch);
 
 const running: HabitDefinition = {
   id: 1, userId: 1, name: 'Running', type: 'workout', positive: true,
-  color: '#3b82f6', createdAt: 'now', hasEntries: true, entryCount: 3, archived: false,
+  color: '#3b82f6', createdAt: 'now', hasEntries: true, entryCount: 3, archived: false, paused: false,
 };
 
 function reward(overrides: Partial<ActivePricedReward> = {}): ActiveReward {
@@ -33,6 +33,7 @@ function reward(overrides: Partial<ActivePricedReward> = {}): ActiveReward {
     pot: 45,
     earningDates: ['2026-11-23', '2026-11-24'],
     previousTariffs: [],
+    pauses: [],
     prompts: [{ weekStart: '2026-11-16', amount: 12, transferred: false }],
     createdAt: '2026-11-16 10:00:00',
     ...overrides,
@@ -101,6 +102,18 @@ describe('RewardsSummary', () => {
     await user.click(await screen.findByRole('button', { name: 'Log today' }));
 
     expect(await screen.findByRole('dialog')).toHaveTextContent('Running');
+  });
+
+  it('marks the compact card of a paused habit as Paused, without Log today', async () => {
+    mockApi({
+      rewards: [reward({ pauses: [{ pausedOn: '2026-11-25', resumedOn: null }] })],
+      habits: [{ ...running, paused: true }],
+    });
+    renderSummary();
+
+    const item = (await screen.findByRole('link', { name: 'New trainers' })).closest('li')!;
+    expect(within(item).getByText('Paused')).toBeInTheDocument();
+    expect(within(item).queryByRole('button', { name: /log today/i })).not.toBeInTheDocument();
   });
 
   it('leaves the transfer prompts and editing to the Rewards page', async () => {

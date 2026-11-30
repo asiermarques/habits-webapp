@@ -27,9 +27,10 @@ export function HeatmapSection() {
     () => new Map([...habits, ...archivedHabits].map((h) => [h.id, h])),
     [habits, archivedHabits],
   );
-  const archivedHeatmaps = (heatmap?.archivedHabits ?? []).filter((h) =>
-    habitsById.has(h.habitDefinitionId),
-  );
+  const known = (list: HabitHeatmap[] | undefined) =>
+    (list ?? []).filter((h) => habitsById.has(h.habitDefinitionId));
+  const archivedHeatmaps = known(heatmap?.archivedHabits);
+  const pausedHeatmaps = known(heatmap?.pausedHabits);
 
   if (!activeUser) return null;
 
@@ -66,21 +67,50 @@ export function HeatmapSection() {
         </div>
       )}
 
+      {heatmap && pausedHeatmaps.length > 0 && (
+        <SetApartGroup
+          title={t('metrics.paused')}
+          heatmaps={pausedHeatmaps}
+          habitsById={habitsById}
+          rangeStart={heatmap.rangeStart}
+        />
+      )}
+
       {heatmap && archivedHeatmaps.length > 0 && (
-        <CollapsibleGroup title={t('metrics.archived')} count={archivedHeatmaps.length}>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {archivedHeatmaps.map((h) => (
-              <HabitHeatmapCard
-                key={h.habitDefinitionId}
-                habit={h}
-                definition={habitsById.get(h.habitDefinitionId)!}
-                rangeStart={heatmap.rangeStart}
-              />
-            ))}
-          </div>
-        </CollapsibleGroup>
+        <SetApartGroup
+          title={t('metrics.archived')}
+          heatmaps={archivedHeatmaps}
+          habitsById={habitsById}
+          rangeStart={heatmap.rangeStart}
+        />
       )}
     </section>
+  );
+}
+
+type SetApartGroupProps = {
+  title: string;
+  heatmaps: HabitHeatmap[];
+  habitsById: Map<number, HabitDefinition>;
+  rangeStart: string;
+};
+
+// Habits kept out of the main view (Paused, Archived), each in a collapsible
+// group with the same heatmaps and no actions.
+function SetApartGroup({ title, heatmaps, habitsById, rangeStart }: SetApartGroupProps) {
+  return (
+    <CollapsibleGroup title={title} count={heatmaps.length}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {heatmaps.map((h) => (
+          <HabitHeatmapCard
+            key={h.habitDefinitionId}
+            habit={h}
+            definition={habitsById.get(h.habitDefinitionId)!}
+            rangeStart={rangeStart}
+          />
+        ))}
+      </div>
+    </CollapsibleGroup>
   );
 }
 

@@ -19,7 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { useHabitDefinitionsQuery } from '@/habits/queries';
+import { useHabitDefinitionsQuery, useUnpausedHabitDefinitionsQuery } from '@/habits/queries';
 import { useUserContext } from '@/users/UserContext';
 import { t } from '@/lib/i18n';
 import { formatCurrency } from '@/lib/currency';
@@ -43,6 +43,8 @@ export function RoutinesSection() {
   const userId = activeUser?.id ?? 0;
   const { data: routines = [], isLoading } = useRoutinesQuery(userId);
   const { data: habits = [] } = useHabitDefinitionsQuery(userId);
+  // A Paused Habit cannot join a Routine (BR-007).
+  const { data: joinable = [] } = useUnpausedHabitDefinitionsQuery(userId);
   const createRoutine = useCreateRoutine(userId);
   const updateRoutine = useUpdateRoutine(userId);
   const deleteRoutine = useDeleteRoutine(userId);
@@ -162,7 +164,7 @@ export function RoutinesSection() {
           </DialogHeader>
           {dialog.kind === 'add' && (
             <RoutineForm
-              habits={habits}
+              habits={joinable}
               submitLabel={t('settings.routines.addSubmit')}
               pending={createRoutine.isPending}
               onSubmit={(values) => createRoutine.mutate(values, { onSuccess: closeDialog })}
@@ -172,7 +174,7 @@ export function RoutinesSection() {
           {dialog.kind === 'edit' && (
             <RoutineForm
               initial={dialog.routine}
-              habits={habits}
+              habits={joinable}
               submitLabel={t('action.save')}
               pending={updateRoutine.isPending}
               onSubmit={(values) =>

@@ -67,6 +67,10 @@ export type HabitDefinition = {
   // True once the User archived the habit: it keeps its Entries but leaves every
   // active surface and accepts no change. One-way.
   archived: boolean;
+  // True while the User has the habit paused: it accepts no new Entry and leaves
+  // the log picker, its Routines and the Metrics main view, but stays editable.
+  // Reversible: resuming clears it.
+  paused: boolean;
   // How many Entries the habit has. Response-only; what "Delete completely" removes.
   entryCount: number;
 };
@@ -226,6 +230,8 @@ export type HeatmapMetrics = {
   habits: HabitHeatmap[];
   // Heatmaps of the User's Archived Habits, same range and ordering as `habits`.
   archivedHabits: HabitHeatmap[];
+  // Heatmaps of the User's Paused Habits, same range and ordering as `habits`.
+  pausedHabits: HabitHeatmap[];
 };
 
 // Last 30 days summary — drives the four score cards on the Metrics page.
@@ -284,6 +290,9 @@ export type BackupHabitDefinition = {
   key?: string;
   // True for an Archived Habit; absent means active.
   archived?: boolean;
+  // True for a Paused Habit; absent means unpaused. Only the current state is
+  // kept, not the pause history (Rewards are not in a Backup).
+  paused?: boolean;
 };
 
 // An entry in a backup bundle, linked to its definition by `habitName`.
@@ -358,7 +367,9 @@ export type RewardWithPot = Reward & { pot: number };
 // What an active Reward carries besides the derived `pot`: what a client needs
 // to recompute the Pot with its own pending offline Entry changes applied
 // (BR-007): the dates of the Entries inside the Accrual Window (one per Entry)
-// and the Tariffs it used to have.
+// and the Tariffs it used to have, plus the pause history of its habit
+// (requirement 006; always empty for a Routine Reward, whose habits leave it
+// when paused).
 // Set on a Routine Reward: the Routine and, per member habit, the dates of its
 // Entries inside the Accrual Window, so a client can apply queued Entries per
 // habit before deriving Routine Complete Days. `earningDates` is then the list
@@ -375,6 +386,7 @@ type ActiveRewardExtras = {
   routine?: ActiveRewardRoutine;
   habitEarningDates?: Record<number, string[]>;
   previousTariffs: { until: string; tariff: number }[];
+  pauses: { pausedOn: string; resumedOn: string | null }[];
   prompts: TransferPromptStatus[];
 };
 

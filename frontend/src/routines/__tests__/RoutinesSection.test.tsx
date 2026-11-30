@@ -22,7 +22,7 @@ const habit = (id: number, name: string, positive = true): HabitDefinition => ({
   positive,
   color: '#3b82f6',
   createdAt: '',
-  hasEntries: false, entryCount: 0, archived: false,
+  hasEntries: false, entryCount: 0, archived: false, paused: false,
 });
 
 const habits = [
@@ -54,15 +54,16 @@ const morningReward: ActiveReward = {
   pot: 0,
   earningDates: [],
   previousTariffs: [],
+    pauses: [],
   prompts: [],
   routine: { id: 10, name: 'Morning', habitDefinitionIds: [1, 2, 3], previousMembers: [] },
   createdAt: '',
 };
 
-function mockApi(routines: Routine[], rewards: ActiveReward[] = []) {
+function mockApi(routines: Routine[], rewards: ActiveReward[] = [], habitList = habits) {
   apiFetchMock.mockImplementation(async (path: string, init?: { method?: string }) => {
     if (path === '/users') return [{ id: 1, name: 'Alice', isDefault: true, createdAt: 'now' }];
-    if (path.startsWith('/habit-definitions')) return habits;
+    if (path.startsWith('/habit-definitions')) return habitList;
     if (path.startsWith('/routines') && (init?.method ?? 'GET') === 'GET') return routines;
     if (path.startsWith('/routines')) return morning;
     if (path.startsWith('/rewards')) return rewards;
@@ -115,6 +116,22 @@ describe('RoutinesSection', () => {
         body: { userId: 1, name: 'Morning', habitDefinitionIds: [1, 2] },
       }),
     );
+  });
+
+  it('does not offer a Paused Habit in the Routine form', async () => {
+    mockApi([], [], [...habits, { ...habit(5, 'Running'), paused: true }]);
+    const user = userEvent.setup();
+    render(
+      <TestProviders>
+        <RoutinesSection />
+      </TestProviders>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: /new routine/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(await within(dialog).findByRole('checkbox', { name: 'Meditate' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Running' })).not.toBeInTheDocument();
   });
 
   it('keeps the submit disabled until two habits are chosen', async () => {

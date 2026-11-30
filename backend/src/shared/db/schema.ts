@@ -28,6 +28,20 @@ export const habitDefinitions = sqliteTable('habit_definitions', {
     .default(sql`(CURRENT_TIMESTAMP)`),
 });
 
+// Every pause of a Habit Definition, kept as history rather than a flag (BR-004),
+// so the Pot of any week is derived with the Paused Days that applied to it.
+// Both days are the User's local day. Paused Days run from `pausedOn` up to the
+// day before `resumedOn` (pausing and resuming on the same day leaves none).
+// `resumedOn` NULL = paused now; at most one such row per habit.
+export const habitPauses = sqliteTable('habit_pauses', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  habitDefinitionId: integer('habit_definition_id')
+    .notNull()
+    .references(() => habitDefinitions.id, { onDelete: 'cascade' }),
+  pausedOn: text('paused_on').notNull(), // ISO YYYY-MM-DD
+  resumedOn: text('resumed_on'), // ISO YYYY-MM-DD, exclusive
+});
+
 export type DbHabitDefinition = typeof habitDefinitions.$inferSelect;
 export type DbInsertHabitDefinition = typeof habitDefinitions.$inferInsert;
 

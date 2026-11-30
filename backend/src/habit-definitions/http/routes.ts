@@ -4,6 +4,7 @@ import {
   listQuerySchema,
   createHabitDefinitionSchema,
   updateHabitDefinitionSchema,
+  pauseHabitDefinitionSchema,
 } from './schemas.js';
 import type { HabitDefinitionRepository } from '../domain/HabitDefinitionRepository.js';
 
@@ -28,6 +29,16 @@ export function createHabitDefinitionsRouter(habitRepo: HabitDefinitionRepositor
 
   router.post('/:id/archive', (req, res) => {
     res.json(habitRepo.archive(Number(req.params.id)));
+  });
+
+  router.post('/:id/pause', (req, res) => {
+    const { userId, today } = validateBody(req, pauseHabitDefinitionSchema);
+    res.json(habitRepo.pause(Number(req.params.id), userId, today));
+  });
+
+  router.post('/:id/resume', (req, res) => {
+    const { userId, today } = validateBody(req, pauseHabitDefinitionSchema);
+    res.json(habitRepo.resume(Number(req.params.id), userId, today));
   });
 
   router.delete('/:id', (req, res) => {

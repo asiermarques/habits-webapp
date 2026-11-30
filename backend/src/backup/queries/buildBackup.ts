@@ -1,6 +1,6 @@
 // READ MODEL — no domain layer, just joined read queries that assemble a
 // portable backup bundle for one user (definitions + entries).
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import {
   entries,
@@ -8,6 +8,7 @@ import {
   entryWritingData,
   entryCustomData,
   habitDefinitions,
+  habitPauses,
 } from '../../shared/db/schema.js';
 import {
   BACKUP_VERSION,
@@ -34,6 +35,15 @@ export function buildBackup(userId: number, today: string): BackupBundle {
     .orderBy(asc(habitDefinitions.id))
     .all();
 
+  const pausedNow = new Set(
+    db
+      .select({ id: habitPauses.habitDefinitionId })
+      .from(habitPauses)
+      .where(isNull(habitPauses.resumedOn))
+      .all()
+      .map((p) => p.id),
+  );
+
   // `key` is a bundle-local label, not the database id (ids are not portable).
   const habitDefinitionsOut: BackupHabitDefinition[] = defs.map((d, i) => ({
     key: `h${i + 1}`,
@@ -42,6 +52,8 @@ export function buildBackup(userId: number, today: string): BackupBundle {
     positive: d.positive,
     color: d.color,
     ...(d.archivedAt !== null && { archived: true }),
+    // An Archived Habit is never reported as paused: archiving is final.
+    ...(d.archivedAt === null && pausedNow.has(d.id) && { paused: true }),
   }));
 
   const idToDef = new Map(defs.map((d, i) => [d.id, { name: d.name, key: `h${i + 1}` }]));

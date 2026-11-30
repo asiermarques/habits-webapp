@@ -3,7 +3,7 @@ import { and, eq, gte, lte, isNull } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { entries, entryCustomData, entryWorkoutData, habitDefinitions } from '../../shared/db/schema.js';
 import type { ByTypeMetrics, ByTypeWeek, HabitType } from '@habitsapp/shared';
-import { REP_COUNT_SQL } from './sql-fragments.js';
+import { REP_COUNT_SQL, NOT_PAUSED_SQL } from './sql-fragments.js';
 import { addDaysIso, byTypeRange, isoToday } from './date-utils.js';
 
 export type RangeInput = {
@@ -29,6 +29,7 @@ export function getByTypeMetrics({ userId, today }: RangeInput): ByTypeMetrics {
       and(
         eq(entries.userId, userId),
         isNull(habitDefinitions.archivedAt),
+        NOT_PAUSED_SQL,
         gte(entries.date, rangeStart),
         lte(entries.date, rangeEnd),
       ),

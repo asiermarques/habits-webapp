@@ -1,7 +1,7 @@
 // READ MODEL — heatmap query.
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
-import { entries, entryCustomData, entryWorkoutData, habitDefinitions } from '../../shared/db/schema.js';
+import { entries, entryCustomData, entryWorkoutData, habitDefinitions, habitPauses } from '../../shared/db/schema.js';
 import type { HabitHeatmap, HeatmapDay, HeatmapMetrics } from '@habitsapp/shared';
 import { REP_COUNT_SQL } from './sql-fragments.js';
 import { heatmapRange, isoToday } from './date-utils.js';
@@ -10,6 +10,8 @@ export type RangeInput = {
   userId: number;
   today?: string;
 };
+
+type Group = 'main' | 'archived' | 'paused';
 
 export function getHeatmapMetrics({ userId, today }: RangeInput): HeatmapMetrics {
   const anchor = today ?? isoToday();
@@ -34,6 +36,19 @@ export function getHeatmapMetrics({ userId, today }: RangeInput): HeatmapMetrics
     .where(eq(habitDefinitions.userId, userId))
     .all();
 
+  const pausedNow = new Set(
+    db
+      .select({ id: habitPauses.habitDefinitionId })
+      .from(habitPauses)
+      .where(isNull(habitPauses.resumedOn))
+      .all()
+      .map((p) => p.id),
+  );
+  // Where a habit's heatmap goes. An Archived Habit is under Archived even if it
+  // was archived during a pause: archiving is final.
+  const groupOf = (d: { id: number; archivedAt: string | null }): Group =>
+    d.archivedAt !== null ? 'archived' : pausedNow.has(d.id) ? 'paused' : 'main';
+
   const byDef = new Map<number, HeatmapDay[]>();
   for (const def of defs) byDef.set(def.id, []);
 
@@ -42,9 +57,9 @@ export function getHeatmapMetrics({ userId, today }: RangeInput): HeatmapMetrics
     if (list) list.push({ date: r.date, count: Number(r.count) });
   }
 
-  const toHeatmap = (archived: boolean): HabitHeatmap[] => {
+  const toHeatmap = (group: Group): HabitHeatmap[] => {
     const habits: HabitHeatmap[] = defs
-      .filter((d) => (d.archivedAt !== null) === archived)
+      .filter((d) => groupOf(d) === group)
       .map((d) => {
         const days = byDef.get(d.id)!;
         days.sort((a, b) => a.date.localeCompare(b.date));
@@ -61,7 +76,13 @@ export function getHeatmapMetrics({ userId, today }: RangeInput): HeatmapMetrics
     return habits;
   };
 
-  // Archived Habits are returned apart so the main view can ignore them while
-  // the Archived section keeps the same range, ordering and counting.
-  return { rangeStart, rangeEnd, habits: toHeatmap(false), archivedHabits: toHeatmap(true) };
+  // Archived and Paused Habits are returned apart so the main view can ignore
+  // them while their sections keep the same range, ordering and counting.
+  return {
+    rangeStart,
+    rangeEnd,
+    habits: toHeatmap('main'),
+    archivedHabits: toHeatmap('archived'),
+    pausedHabits: toHeatmap('paused'),
+  };
 }
