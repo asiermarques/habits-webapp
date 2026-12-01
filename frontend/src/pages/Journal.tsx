@@ -43,7 +43,7 @@ export function Journal() {
   const habitDefinitionId = filter === ALL_HABITS ? undefined : Number(filter);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-9 py-8 rise">
+    <div className="mx-auto max-w-2xl space-y-9 py-8">
       <PageHero eyebrow={t('journal.eyebrow')} title={t('journal.title')} />
 
       <div className="flex items-center justify-between gap-3">

@@ -117,13 +117,13 @@ There is no global content width. Each page sets its own:
 - Settings pages (form-heavy): `max-w-3xl`
 - Metrics (data-dense): `max-w-5xl`
 
-The header (`components/Header.tsx`) deliberately spans the full viewport — it adopts the visual width of whichever page is showing rather than fighting it. It reads as its own surface: `bg-card/90` (the warm off-white, never a cold `#fff`) with `backdrop-blur-md` and a 1px `--hairline` bottom border. At the top of the page that's all — the bar stays flat, true to the system. A soft elevation shadow (in the `surface` shadow language) fades in via `transition-shadow` **only once the page scrolls** (`window.scrollY > 8`), so the lift appears exactly when there's content sliding beneath the bar and never as idle decoration. This is the one sanctioned per-element shadow; don't make it static, and don't add shadows to other surfaces (§5).
+The header (`components/Header.tsx`) deliberately spans the full viewport — it adopts the visual width of whichever page is showing rather than fighting it. It reads as its own surface: the warm off-white card (never a cold `#fff`) with a 1px `--hairline` bottom border — `bg-card/95` on touch devices, `bg-card/90` + `backdrop-blur-md` only under `pointer-fine:` (WebKit's backdrop-filter flickers over scrolling content on iOS, and every iOS browser is WebKit). At the top of the page that's all — the bar stays flat, true to the system. A soft elevation shadow (in the `surface` shadow language) fades in via `transition-shadow` **only once the page scrolls** (`window.scrollY > 8`), so the lift appears exactly when there's content sliding beneath the bar and never as idle decoration. This is the one sanctioned per-element shadow; don't make it static, and don't add shadows to other surfaces (§5).
 
 The header carries no destinations: the brand (or, on a Settings page, the way back to the Settings index), the pending-changes indicator, the user switcher and the Settings gear (moss-tint wash while any Settings page is open).
 
 ### Bottom tab bar
 
-`components/TabBar.tsx`: fixed to the bottom, full width, the **same surface as the header** — `bg-card/90`, `backdrop-blur-md`, a 1px `--hairline` *top* border, `pb-[env(safe-area-inset-bottom)]` for installed PWAs — and always flat (it never takes the header's scroll shadow). A 64px row, content capped at `max-w-lg`: four tabs (Today, Journal, Rewards, Metrics) around the one primary action. Each tab is a 20px Lucide icon over an 11px Geist label; the current one turns `text-moss-deep` and shows a 4px `bg-moss` dot under the label — the logo's dot, never a pill or a filled background. The centre **Log entry** button is a 48px `bg-moss-deep` circle with the `+` in primary-foreground: flat, no shadow, `bg-paper-deep` + ink-faint when disabled. The Rewards tab takes a clay dot on its icon while money is waiting to be moved — clay keeps meaning "money waiting on the User" and nothing else. Anything else fixed to the bottom (the install prompt) sits above the bar, never over it.
+`components/TabBar.tsx`: fixed to the bottom, full width, the **same surface as the header** — `bg-card/95`, blurred at `bg-card/90` only under `pointer-fine:`, a 1px `--hairline` *top* border, `pb-[env(safe-area-inset-bottom)]` for installed PWAs, `transform-gpu backface-hidden` so iOS WebKit keeps it on its own layer instead of blinking it during momentum scroll — and always flat (it never takes the header's scroll shadow). A 64px row, content capped at `max-w-lg`: four tabs (Today, Journal, Rewards, Metrics) around the one primary action. Each tab is a 20px Lucide icon over an 11px Geist label; the current one turns `text-moss-deep` and shows a 4px `bg-moss` dot under the label — the logo's dot, never a pill or a filled background. The centre **Log entry** button is a 48px `bg-moss-deep` circle with the `+` in primary-foreground: flat, no shadow, `bg-paper-deep` + ink-faint when disabled. The Rewards tab takes a clay dot on its icon while money is waiting to be moved — clay keeps meaning "money waiting on the User" and nothing else. Anything else fixed to the bottom (the install prompt) sits above the bar, never over it.
 
 ### Reward cards (Rewards, and compact on Today)
 
@@ -162,13 +162,16 @@ The body background is layered (see `index.css`):
 3. Bottom-left radial clay glow (~40% alpha)
 4. Fixed SVG grain noise overlay at ~5% alpha
 
+The three image layers live on `body::before`, a `position: fixed` layer sized to the large viewport (`100lvh`) and promoted with `translateZ(0)` — **not** on `body` with `background-attachment: fixed`. iOS WebKit ignores fixed attachment and re-rasterises the gradients and noise on scroll and on every toolbar show/hide, which flickers. `body` keeps only the solid paper colour (also inlined in `index.html` so a cold load never flashes white).
+
 This is **the** atmosphere. Don't add gradients to individual cards — the page already does that work. Cards should stay flat and crisp.
 
 ## 6. Motion
 
 Restrained. The base layer ships one keyframe: `rise` (8px upward translate + fade-in over 0.6s with a soft ease).
 
-- Apply `rise` to the top-level page container so each route entrance has one orchestrated reveal.
+- `rise` is applied once, to `<main>` in `App.tsx`, so it plays on **app entrance** only. Pages don't carry it: a fade-from-transparent on every tab switch read as a blink on mobile, where tab changes should feel instant. One-off screens (`GateScreen`, `NotFound`) keep their own.
+- Entrance keyframes use `animation-fill-mode: backwards`, never `both`/`forwards`: a retained end-state transform keeps the element promoted to a compositing layer for good, and a page-sized layer is tiled lazily by iOS WebKit — blank flashes while scrolling.
 - `fill-in` (a one-time `scaleX` grow from the left edge) is the only other keyframe: it animates a progress fill — the Reward bar on Rewards — as the page arrives. It is an entrance, not a state change; later value changes transition `width`. Both `rise` and `fill-in` are switched off under `prefers-reduced-motion`.
 - Avoid scattered hover bounces, scroll-jacking, or anything that draws attention without purpose.
 - Transitions on interactive elements should target `color`, `background-color`, `border-color`, `opacity` — never `transform` for state changes.

@@ -18,7 +18,7 @@ export function Settings() {
   const { data: gate } = useGateStatus();
 
   return (
-    <div className="mx-auto max-w-2xl space-y-9 py-8 rise">
+    <div className="mx-auto max-w-2xl space-y-9 py-8">
       <PageHero eyebrow={t('settings.eyebrow')} title={t('settings.title')} />
 
       {activeUser && (

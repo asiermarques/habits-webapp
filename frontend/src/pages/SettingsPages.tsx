@@ -19,7 +19,7 @@ type SettingsPageProps = { eyebrow: string; title: string; subtitle?: string; ch
 
 function SettingsPage({ eyebrow, title, subtitle, children }: SettingsPageProps) {
   return (
-    <div className="mx-auto max-w-3xl space-y-10 py-8 rise">
+    <div className="mx-auto max-w-3xl space-y-10 py-8">
       <PageHero eyebrow={eyebrow} title={title} subtitle={subtitle} />
       {children}
     </div>

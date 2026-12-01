@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n';
 
 export function Metrics() {
   return (
-    <div className="mx-auto max-w-5xl space-y-12 py-8 rise">
+    <div className="mx-auto max-w-5xl space-y-12 py-8">
       <header className="space-y-3">
         <p className="eyebrow">{t('metrics.eyebrow')}</p>
         <h1 className="font-display text-4xl leading-[1.05] tracking-tight sm:text-5xl">

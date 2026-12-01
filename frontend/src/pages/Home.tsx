@@ -16,7 +16,7 @@ import { t } from '@/lib/i18n';
 // today's Routines and what was marked today. Money waiting to be moved is a
 // single strip into Rewards; history lives in the Journal.
 export function Home() {
-  const { activeUser } = useUserContext();
+  const { activeUser, isLoading } = useUserContext();
   const { openEdit } = useLogEntryDialog();
   const today = new Date().toLocaleDateString(getLocale(), {
     weekday: 'long',
@@ -25,11 +25,15 @@ export function Home() {
   });
 
   return (
-    <div className="mx-auto max-w-2xl space-y-9 py-8 rise">
+    <div className="mx-auto max-w-2xl space-y-9 py-8">
       <section className="space-y-3">
         <p className="eyebrow">{today}</p>
         <h1 className="font-display text-4xl leading-[1.05] tracking-tight sm:text-5xl">
-          {activeUser ? (
+          {/* While Users load, hold the line's height instead of flashing the
+              no-User tagline and swapping it for the greeting a beat later. */}
+          {isLoading && !activeUser ? (
+            <span aria-hidden>&nbsp;</span>
+          ) : activeUser ? (
             <>
               {t('home.greeting')}{' '}
               <span className="italic text-moss-deep">{activeUser.name}</span>.

@@ -37,7 +37,10 @@ export function Header() {
   return (
     <header
       className={cn(
-        'sticky top-0 z-10 border-b border-hairline/80 bg-card/90 backdrop-blur-md transition-shadow duration-300',
+        // Blur only with a fine pointer: WebKit's backdrop-filter over scrolling
+        // content flickers on iOS (all iOS browsers are WebKit). Touch devices
+        // get a near-opaque bar instead — at 90% alpha the blur barely showed.
+        'sticky top-0 z-10 border-b border-hairline/80 bg-card/95 transition-shadow duration-300 pointer-fine:bg-card/90 pointer-fine:backdrop-blur-md',
         scrolled &&
           'shadow-[0_1px_2px_oklch(0.20_0.01_60/0.04),0_10px_28px_-20px_oklch(0.20_0.01_60/0.18)]',
       )}

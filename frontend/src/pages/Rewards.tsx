@@ -25,7 +25,7 @@ export function Rewards() {
   const canCreate = !!activeUser && habits.some((h) => h.positive);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-9 py-8 rise">
+    <div className="mx-auto max-w-2xl space-y-9 py-8">
       <PageHero eyebrow={t('rewards.page.eyebrow')} title={t('rewards.page.title')} />
 
       {toMove > 0 && (

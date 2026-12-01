@@ -12,6 +12,11 @@ import { t } from '@/lib/i18n';
 // rhythm — Today, Journal, Rewards, Metrics — around the one primary action,
 // logging an Entry. Settings is rare and lives in the header. It is the same
 // surface as the header (docs/DESIGN.md §4) and stays flat.
+//
+// `transform-gpu backface-hidden` give the bar its own compositing layer. iOS
+// WebKit (every iOS browser) otherwise repaints a fixed-bottom element as part
+// of the scrolling page and drops it for a frame during momentum scroll and
+// while the browser toolbar collapses — the bar visibly blinks.
 export function TabBar() {
   const { activeUser } = useUserContext();
   const userId = activeUser?.id ?? 0;
@@ -23,7 +28,7 @@ export function TabBar() {
   return (
     <nav
       aria-label={t('nav.label')}
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-hairline/80 bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-20 transform-gpu backface-hidden border-t border-hairline/80 bg-card/95 pb-[env(safe-area-inset-bottom)] pointer-fine:bg-card/90 pointer-fine:backdrop-blur-md"
     >
       <div className="mx-auto flex h-16 max-w-lg items-center px-1.5">
         <Tab to="/" end icon={Sun} label={t('nav.today')} />
